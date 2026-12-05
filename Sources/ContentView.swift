@@ -2479,13 +2479,30 @@ struct ContentView: View {
         return nil
     }
 
+    /// The SF Symbol the focused surface reports (terminal, browser, …), when it
+    /// has one. File-backed surfaces are handled by `focusedSurfaceFile` first,
+    /// so this only ever changes the glyph of directory-backed surfaces.
+    private var focusedSurfaceIcon: String? {
+        guard let selectedId = tabManager.selectedTabId,
+              let tab = tabManager.tabs.first(where: { $0.id == selectedId }),
+              let focusedPanelId = tab.focusedPanelId,
+              let icon = tab.panels[focusedPanelId]?.displayIcon?
+                  .trimmingCharacters(in: .whitespacesAndNewlines),
+              !icon.isEmpty else {
+            return nil
+        }
+        return icon
+    }
+
     /// What the titlebar's draggable proxy icon stands for: the focused document
-    /// when there is one, otherwise the focused directory.
+    /// when there is one, otherwise the focused directory (drawn with the focused
+    /// surface's own icon when it reports one).
     private var titlebarProxyTarget: TitlebarProxyTarget? {
         _ = titlebarProxyIconGeneration
         return TitlebarProxyTarget.resolve(
             focusedDirectory: focusedDirectory,
-            focusedFile: focusedSurfaceFile
+            focusedFile: focusedSurfaceFile,
+            focusedSurfaceIcon: focusedSurfaceIcon
         )
     }
 

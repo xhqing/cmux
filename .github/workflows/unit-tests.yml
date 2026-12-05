@@ -49,6 +49,52 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
+      # Issue #156：`/tmp/cmux-build` 以前每轮都是空的，126 个 target 全部从头编——
+      # r32 实测构建 57.3 分钟、r33 因 runner 波动到 115.9 分钟。这里把 Debug 的
+      # DerivedData 缓存起来：restore 在跑测试之前，save 在跑完之后，让下一轮
+      # 只编变化的部分。
+      #
+      # key = 「Xcode 大版本 + 锁定的 Package.resolved」：跨编译器版本的产物会污染
+      # 增量构建，依赖版本变了也要换缓存。save key 带 `github.run_id`，因为同一个
+      # key 只能写一次——带 run id 缓存才会每轮向前滚动。restore-keys 先退化到
+      # 「同 Xcode + 同依赖」前缀，再退到「同 Xcode」，Package.resolved 变化时仍能
+      # 吃到同工具链的旧产物、只重编变化的部分。
+      #
+      # 注意 GitHub 的缓存作用域：缓存只能在「当前 ref」或「默认分支」里恢复，
+      # tag 之间互不可见。所以 tag 首轮仍是冷构建；想让 tag 命中，得先在 main 上
+      # dispatch 一次把这个 key 的缓存写进默认分支（见 CHANGELOG 的边界）。
+      - name: 恢复 Debug 构建缓存（Issue #156）
+        id: deriveddata_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/cmux-build
+          key: unit-dd2-${{ runner.os }}-xcode26-${{ hashFiles('cmux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/**/Package.resolved') }}-${{ github.run_id }}
+          restore-keys: |
+            unit-dd2-${{ runner.os }}-xcode26-${{ hashFiles('cmux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/**/Package.resolved') }}-
+            unit-dd2-${{ runner.os }}-xcode26-
+
+      # 缓存命中与否 + 恢复后的体积：10GB 配额的风险要靠真实数字判断，不能等
+      # 缓存写失败才发现（Issue #156）。
+      - name: 记录恢复后的 DerivedData 体积（Issue #156）
+        run: |
+          set -euo pipefail
+          {
+            echo "### DerivedData 缓存（恢复后，Issue #156）"
+            echo ""
+            echo "- 缓存命中：'${{ steps.deriveddata_cache.outputs.cache-hit }}'（空 = 未命中）"
+            if [ -d /tmp/cmux-build ]; then
+              echo "- 恢复后体积（总 / Build / SourcePackages）："
+              du -sh /tmp/cmux-build
+              for sub in Build SourcePackages; do
+                if [ -d "/tmp/cmux-build/${sub}" ]; then
+                  du -sh "/tmp/cmux-build/${sub}"
+                fi
+              done
+            else
+              echo "- 恢复后没有 /tmp/cmux-build：本轮是冷构建"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: 缓存 Zig / Cargo 依赖
         uses: actions/cache@v4
         with:
@@ -224,6 +270,26 @@ jobs:
           status=${PIPESTATUS[0]}
           echo "xcodebuild 退出码：${status}"
           exit "${status}"
+
+      # Issue #156：把「构建 / XCTest / Swift Testing」三段耗时写进 job summary。
+      # r32 的 82 分钟与 r33 的 160 分钟差别只在分段耗时（构建 57→116 分钟），
+      # 不写出来就只能事后翻日志。汇总脚本只读日志、不参与判定：它失败不改变
+      # 测试结论（`if: always()` 也保证测试红了照样有基线可看）。
+      - name: 汇总分段耗时（Issue #156）
+        if: always()
+        run: |
+          set -uo pipefail
+          summary=/tmp/cmux-tests-summary.md
+          if [ -s /tmp/cmux-tests-raw.log ]; then
+            if ! python3 scripts/ci/summarize_unit_tests.py --log /tmp/cmux-tests-raw.log --out "${summary}"; then
+              echo "::warning::分段耗时汇总失败（不影响测试结论）"
+              printf '### unit-tests 分段耗时（Issue #156）\n\n- 汇总脚本失败，见本 step 日志。\n' > "${summary}"
+            fi
+          else
+            printf '### unit-tests 分段耗时（Issue #156）\n\n- 未找到 /tmp/cmux-tests-raw.log：测试 step 没跑到 xcodebuild test。\n' > "${summary}"
+          fi
+          cat "${summary}"
+          cat "${summary}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 失败用例二次调用（只重跑失败的用例，区分噪声与回归）
         # 首轮红时只重跑失败的用例：通过 → headless 时序噪声（绿 + warning，清单进
@@ -411,3 +477,43 @@ jobs:
             /tmp/xcresult-rerun-error.log
           if-no-files-found: warn
           retention-days: 14
+
+      # 保存前的体积：缓存的是「跑完测试之后」的 DerivedData，连同二次调用重编的
+      # 增量产物一起，下一轮冷启动能省得更多（Issue #156）。放在 artifacts 上传
+      # 之后，保证失败 run 的日志还是先落盘。
+      - name: 记录保存前的 DerivedData 体积（Issue #156）
+        id: deriveddata_size
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "### DerivedData 体积（保存到缓存前，Issue #156）"
+            echo ""
+            if [ -d /tmp/cmux-build ]; then
+              echo "- 缓存将要保存的体积（总 / Build / SourcePackages）："
+              du -sh /tmp/cmux-build
+              for sub in Build SourcePackages; do
+                if [ -d "/tmp/cmux-build/${sub}" ]; then
+                  du -sh "/tmp/cmux-build/${sub}"
+                fi
+              done
+              echo "- GitHub 仓库缓存总量配额 10GB：超过就按上面的子目录数字决定排除哪一块。"
+            else
+              echo "- 没有 /tmp/cmux-build：本轮没有可缓存的产物（构建没跑起来）"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -d /tmp/cmux-build ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 缓存每轮向前滚动：key 带 run id，同一个 key 只写一次的问题也就不存在了。
+      # `if: always()` 让首轮失败的 run 也能留下产物（下一次照样省编译）；目录不
+      # 存在（构建没起来）时跳过，避免 save 因路径校验把 job 拖红。
+      - name: 保存 Debug 构建缓存（Issue #156）
+        if: always() && steps.deriveddata_size.outputs.present == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/cmux-build
+          key: unit-dd2-${{ runner.os }}-xcode26-${{ hashFiles('cmux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Packages/**/Package.resolved') }}-${{ github.run_id }}

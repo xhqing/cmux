@@ -2,6 +2,15 @@
 
 All notable changes to cmux are documented here.
 
+## [未发布]
+
+### 变更（unit-tests 缓存 Debug 构建 + 耗时基线进 job summary，Issue #156，2026-12-05）
+
+- **为什么改**：tag 触发的 `unit-tests` 是全量回归的唯一执行点，但基线很慢，且看不出慢在哪：r32（run 45554930037）82 分钟，其中构建 57.3 分钟——`/tmp/cmux-build` 每轮都是空的，126 个 target 全部从头编；r33（run 47485537813）target 集合与用例数完全相同（3,236 条 XCTest / 9,454 条 Swift Testing），却跑到 160 分钟（构建 115.9 分钟），是 runner 性能波动，而且要靠事后翻日志才发现。这次只做两件事：把 Debug DerivedData 缓存起来、把分段耗时每轮写进 job summary，为后续分片压低测试阶段提供基线。
+- **改了什么**：① `.github/workflows/unit-tests.yml`：checkout 之后加 `actions/cache/restore@v4`（`path: /tmp/cmux-build`；key 为 `unit-dd2-<runner.os>-xcode26-<Package.resolved hash>-<run_id>`，`restore-keys` 先退到「同 Xcode + 同依赖」前缀、再退到「同 Xcode」），「运行 cmuxTests」之后、artifacts 上传之后加 `actions/cache/save@v4`（`if: always()`，同一 key 表达式含 run id，缓存每轮向前滚动）；恢复后与保存前各跑一次 `du -sh`（总 / `Build` / `SourcePackages`），连同缓存命中状态写进 `$GITHUB_STEP_SUMMARY`。② 新增 `scripts/ci/summarize_unit_tests.py`（纯标准库）：读 `/tmp/cmux-tests-raw.log`，把构建（首条日志时间戳 → `Test Suite 'Selected tests' started`）、XCTest（`Executed … tests … in S`）、Swift Testing（`Test run with … after S seconds`）三段耗时与用例数写成 Markdown，缺段写「未找到」，日志不存在时 stderr 报错并 exit 1；它只读日志、不参与判定。③ `.github/workflows/pr-checks.yml`：新增一步跑 `scripts/tests/test_unit_tests_workflow_cache.py` 与 `scripts/tests/test_summarize_unit_tests.py`，缓存顺序、key 隔离或 summary 基线被改掉时门禁变红。④ key 里的 `Package.resolved` 用仓库里实际存在的路径（`cmux.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` + `Packages/**/Package.resolved`）——仓库根没有 `Package.resolved`，写裸文件名会让 `hashFiles` 算出空串、丢掉依赖版本隔离。
+- **怎么验证**：`python3 scripts/tests/test_unit_tests_workflow_cache.py`、`python3 scripts/tests/test_summarize_unit_tests.py` 全绿（测试文件由测试责任方维护，实现未改任何断言）；`python3 -m py_compile scripts/ci/summarize_unit_tests.py`；`actionlint` 与 `yaml.safe_load` 过两个 workflow。真实效果需合并后在 main 上 `workflow_dispatch` 一次再观察下一次：summary 里的「构建」一段应显著低于 57 分钟，「恢复后体积 / 缓存命中」两项给出真实缓存状态。
+- **边界**：① 缓存只影响速度、不影响断言——任何「因为恢复缓存而变绿」都按假绿处理，测试红了照旧按 summary 的三段耗时判断是慢还是坏；② 缓存按 ref 隔离（GitHub 官方文档：不同 tag 名之间的缓存互相不可见，只能恢复当前 ref 或默认分支的缓存），所以 **tag 首轮仍是冷构建**；要让 tag 吃到缓存，需先在 `main` 上 dispatch 一次，把缓存写进默认分支作用域——同一分支连续两次 dispatch 才会命中（即 Issue 的验收方式）；③ 10GB 缓存配额：先看 summary 里的真实体积，超限时按 `Build` / `SourcePackages` 的子目录数字决定排除哪一块，不盲猜；④ 跨 Xcode 大版本禁止复用：key 里写死 `xcode26`，换大版本时要改 key。
+
 ## [0.65.2.2-r33] - 2026-12-05
 
 ### 修复（标题栏的 proxy 图标跟随聚焦表面：聚焦终端等非文件表面时用该表面自己的图标，2026-12-04）

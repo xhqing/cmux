@@ -4,6 +4,13 @@ All notable changes to cmux are documented here.
 
 ## [未发布]
 
+### 修复（unit-tests 的 llbuild 改为按内容比对：缓存恢复后主 target 不再全量重编，Issue #156，2026-12-06）
+
+- **为什么改**：PR #158 还原源文件 mtime 之后，第三轮实测（run2b 47545547501）依赖包确实增量了，但主 target `cmux` 仍有 5,451 个编译任务全量重编、和冷构建一模一样（SwiftCompile 7,709 行 vs 冷 12,838 行，构建 75.4 分钟）。根因不在源文件 mtime，而在 llbuild 的文件比对模式：它默认按 mtime 判断输入是否变化，而跨 runner 恢复的缓存产物与本次 checkout 的源文件之间，mtime 本来就不可重现。
+- **改了什么**：`.github/workflows/unit-tests.yml` 的 job 级 `env` 加 `XCBUILD_FILE_SYSTEM_MODE: checksum-only`——GitHub Actions 的 env 会 export 给 xcodebuild，Swift Build 从启动它的 xcodebuild 环境里读这个设置，所以「运行 cmuxTests」与「失败用例二次调用」两个跑 xcodebuild 的 step 同时生效。项目里 `scripts/ci/compile-app-host-test-product.sh` 早已用同一设置解决同一问题（run 36022099083：1,616 个 Xcode 文件「只差 mtime」也被重编），它同时记下了「build database 在一个模式里写过之后换模式会重跑全部任务」这条前提。
+- **怎么验证**：`python3 scripts/tests/test_unit_tests_workflow_cache.py` 8 项全绿（新增断言锁住 job env 里的 `XCBUILD_FILE_SYSTEM_MODE: checksum-only`，被删或写错就变红）；`actionlint` 与 YAML 解析通过。真实效果看两次 dispatch：第一次启用时 build database 的模式变了，会重跑一次全量（预期，与冷构建同量级）；第二次起主 target 的 SwiftCompile 行数与构建时长应显著下降——这两项 summary 里本来就有。
+- **边界**：① checksum 比对的是**内容**，内容变了必然重编、不会漏编（比 mtime 更严格的方向）；② 按 commit 时间还原 mtime 的脚本保留：checksum-only 下它不参与判定，但仍是设置被移除 / 其它工具读 mtime 时的兜底，两者不冲突；③ 缓存 key 不用改：模式由环境决定，同一份缓存被另一模式读取时 build database 自己认定「模式不同」并重跑全部任务，自愈成正确结果、不会产出错误的增量；④ 该变量只作用于本 job，不影响 build-macos 的 Release 构建。
+
 ### 修复（unit-tests 缓存恢复后仍全量重编：按 commit 时间还原源文件 mtime，Issue #156，2026-12-05）
 
 - **为什么改**：PR #157 给 unit-tests 加了 `/tmp/cmux-build` 缓存，两轮 `workflow_dispatch` 实测缓存确实恢复成功（10GB），但编译量几乎没降——SwiftCompile 12,838 行，冷构建 12,313 行，只省了 7 分钟。根因不在缓存本身：`actions/checkout` 写出的源文件 mtime 是**本次 checkout 的时间**，比缓存里 `.o` / `.swiftmodule` 的 mtime 新，xcodebuild 据此认定每个源文件都变了，缓存里的产物一个都用不上——缓存命中成立的前提是「文件没变」能被看见，而 mtime 是它唯一能看见的东西。

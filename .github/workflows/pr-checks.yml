@@ -150,14 +150,15 @@ jobs:
         run: python3 scripts/tests/test_rerun_failed_unit_tests.py
 
       - name: Unit-test cache + timing baseline guards (Issue #156)
-        # 缓存 restore/save 的位置、key 隔离、summary 基线这些东西一旦被后来的改
-        # 动静默删掉，CI 不会变红，只是退回「每轮冷构建 57 分钟」或「基线消失」。
-        # 两个断言脚本纯 Python + 文本扫描，实测 <0.2 秒，放进门禁。测试文件由
-        # 测试责任方维护，实现改动不得改断言迁就。
+        # 缓存 restore/save 的位置、key 隔离、summary 基线、源文件 mtime 还原这些
+        # 东西一旦被后来的改动静默删掉，CI 不会变红，只是退回「每轮全量重编」或
+        # 「基线消失」。三个断言脚本纯 Python + 文本扫描，实测 <3 秒，放进门禁。
+        # 测试文件由测试责任方维护，实现改动不得改断言迁就。
         run: |
           set -euo pipefail
           python3 scripts/tests/test_unit_tests_workflow_cache.py
           python3 scripts/tests/test_summarize_unit_tests.py
+          python3 scripts/tests/test_restore_file_mtimes.py
 
       - name: Config schema (generated Swift in sync)
         run: |

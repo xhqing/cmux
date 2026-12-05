@@ -41,6 +41,24 @@ jobs:
       CODE_SIGN_IDENTITY: "-"
       CODE_SIGNING_REQUIRED: "NO"
       COMPILER_INDEX_STORE_ENABLE: "NO"
+      # Issue #156（PR3b）：让 llbuild 按**内容 checksum** 而不是 mtime 判断输入变
+      # 化。PR #158 还原源文件 mtime 后，第三轮实测（run2b 47545547501）依赖包
+      # 确实增量了，但主 target `cmux` 仍 5,451 个编译任务全量重编（与冷构建完全
+      # 相同）——SwiftCompile 7,709 行 vs 冷 12,838 行、构建 75.4 分钟。根因不在
+      # 源文件 mtime，而在 llbuild 的文件比对模式：它默认看 mtime，而跨 runner 的
+      # 缓存产物与本次 checkout 的源文件之间，mtime 本来就不可重现。
+      #
+      # 项目里 `scripts/ci/compile-app-host-test-product.sh` 早已用同一设置解决过
+      # 同一问题（run 36022099083：1,616 个 Xcode 文件「只差 mtime」也被重编）。
+      # GitHub Actions 的 job 级 env 会 export 给 xcodebuild，Swift Build 正是从
+      # 启动它的 xcodebuild 环境里读这个设置，所以放 job 级最省事——「运行
+      # cmuxTests」与「失败用例二次调用」两个 step 同时生效。
+      #
+      # 前提：build database 在一个模式里写过之后换模式会重跑全部任务。所以第一次
+      # 启用（以及缓存里是旧模式的 build.db 时）会全量重编一次，之后才稳定增量。
+      # 与上面「按 commit 时间还原 mtime」的脚本不冲突：checksum-only 下 mtime 不
+      # 参与判定，那个脚本保留作为兜底（比如设置被移除、或其它工具仍读 mtime）。
+      XCBUILD_FILE_SYSTEM_MODE: checksum-only
 
     steps:
       - name: Checkout（含子模块）

@@ -6,8 +6,9 @@ import UniformTypeIdentifiers
 /// The draggable proxy icon at the leading edge of the window titlebar.
 ///
 /// The historical name predates file-backed surfaces: it now shows the icon of
-/// the document the focused surface displays (Markdown viewer, file preview)
-/// and only falls back to the folder icon for directory-backed surfaces.
+/// the document the focused surface displays (Markdown viewer, file preview),
+/// or the surface's own symbol (a terminal shows the terminal icon), and only
+/// falls back to the folder icon for directory-backed surfaces without one.
 struct DetachedFolderDragIcon: NSViewRepresentable {
     let target: TitlebarProxyTarget
 
@@ -98,12 +99,26 @@ final class DraggableFolderNSView: NSView, NSDraggingSource {
         return icon
     }
 
+    /// Symbol icon a `.surface` target asks for, sized to the titlebar glyph.
+    /// SF Symbols are template images, so `updateIcon()` tints them.
+    private static func symbolIcon(named name: String, size: CGFloat) -> NSImage {
+        let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .regular)
+        if let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) {
+            return symbol
+        }
+        // Unknown symbol name: fall back to the folder instead of drawing nothing.
+        return genericFolderIcon(size: size)
+    }
+
     private static func proxyIcon(for target: TitlebarProxyTarget, size: CGFloat) -> NSImage {
         switch target {
         case .directory:
             return genericFolderIcon(size: size)
         case let .file(path):
             return documentIcon(forPath: path, size: size)
+        case let .surface(_, icon):
+            return symbolIcon(named: icon, size: size)
         }
     }
 
@@ -129,6 +144,9 @@ final class DraggableFolderNSView: NSView, NSDraggingSource {
         #endif
 
         imageView.image = Self.proxyIcon(for: target, size: 16)
+        // Folder and document icons are colored bitmaps; SF Symbols are template
+        // images and need an explicit tint to stay visible on a dark titlebar.
+        imageView.contentTintColor = target.iconName == nil ? nil : .secondaryLabelColor
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
@@ -230,6 +248,8 @@ final class DraggableFolderNSView: NSView, NSDraggingSource {
             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
         case let .file(path):
             NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: target.menuDirectory)
+        case let .surface(directory, _):
+            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory)
         }
     }
 

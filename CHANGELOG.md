@@ -4,6 +4,13 @@ All notable changes to cmux are documented here.
 
 ## [未发布]
 
+### 修复（标题栏的 proxy 图标跟随聚焦表面：聚焦终端等非文件表面时用该表面自己的图标，2026-12-04）
+
+- **为什么改**：Issue #153。标题栏最左侧的可拖动 proxy 图标在上一个补丁里改成「聚焦文档时画文档图标」，但其它表面仍一律画文件夹。在终端里跑 `hc`（herdr 控制端）后，终端标题变成命令名 `hc`，窗口标题栏就成了「文件夹图标 + hc」——`hc` 是命令、不是文件夹，图标与文字对不上（用户原话：「这里 hc 是 command，不是文件夹，不应该用文件夹图标」）。
+- **改了什么**：① `CmuxAppKitSupportUI` 的 `TitlebarProxyTarget` 新增 `.surface(directory:icon:)`：`path` / `menuDirectory` 都取目录、`isDirectory` 为真，另加 `iconName`（`.surface` 返回图标名，`.directory` / `.file` 返回 `nil`）；`resolve` 加 `focusedSurfaceIcon` 参数（**默认 `nil`，旧调用不受影响**），优先级为「聚焦文件 > 目录 + 表面图标 > 目录」，空白字符串按缺失处理。② `Sources/DetachedFolderDragIcon.swift`：`.surface` 用 `NSImage(systemSymbolName:)` 配 16 / 32pt 的 `SymbolConfiguration` 取值——SF Symbol 是模板图，`updateIcon()` 里给 `imageView.contentTintColor` 设 `secondaryLabelColor` 保证深色标题栏下可见（文件夹 / 文档是彩色位图，不设 tint）；符号名取不到时退回文件夹图标，不画空白；`revealInFinder()` 的 `.surface` 与 `.directory` 一样双击在 Finder 里打开该目录。拖拽载荷、拖动跟随图像、右键路径菜单本就基于 `target.path` / `target.menuDirectory`，对 `.surface` 自动正确。③ `Sources/ContentView.swift`：补 `focusedSurfaceIcon`（与 `focusedSurfaceFile` 同样从 `selectedTab.focusedPanelId` → `panels[id]?.displayIcon` 取，trim 后空串当没有），传进 `resolve`；刷新沿用既有的 `titlebarProxyIconGeneration`，没有新增信号。
+- **怎么验证**：`swiftc -parse -enable-bare-slash-regex` 过三个改动文件（与 PR 门禁同口径）；`python3 scripts/check-swift-packages.py --package Packages/macOS/CmuxAppKitSupportUI --build-only` 通过；把 `DetachedFolderDragIcon.swift` + `TitlebarProxyTarget.swift` + `DetachedFolderPathLookupCache.swift` 摘成独立 harness，以非 DEBUG / `-D DEBUG` 两种模式 `swiftc -typecheck` 均通过；包内新增的 `TitlebarProxyTargetTests`（表面图标替换文件夹图标、文档优先于表面图标、空白图标回落文件夹、无目录时不画图标等）随 CI 的 Swift Testing 真实执行——本机只有 CommandLineTools，跑不了 `swift test`。界面效果（终端图标 + 命令名）需要装到本机看过；app target 的类型检查与构建仍由 `build-macos` 兜底。
+- **边界**：只改**图标**——拖拽载荷仍是该表面所在的目录，双击仍是打开目录，右键路径菜单仍列目录的祖先，与改动前一致；聚焦 Markdown / 文件预览时的文档图标不变（文件优先于表面图标）。表面不报告 `displayIcon` 时仍画文件夹。
+
 ### 变更（AGENTS.md 角色口径更新为三级 agentLeader / subLeader / Worker，2026-11-25）
 
 - **为什么改**：用户 2026-11-25 把全团队 Leader / Worker 重定义为三级角色（agentLeader = Agent 项目主工作区 main、subLeader = 子项目主工作区 main、Worker = 任何项目的非 main 分支 worktree）。原 `AGENTS.md` 写的是「本项目（或其 worktree）= Worker、建删 worktree 是 Atlas（Leader）的活」，把子项目主工作区 main 也说成了 Worker，与全局规则冲突。

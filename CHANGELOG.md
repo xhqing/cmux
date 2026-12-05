@@ -2,7 +2,7 @@
 
 All notable changes to cmux are documented here.
 
-## [未发布]
+## [0.65.2.2-r33] - 2026-12-05
 
 ### 修复（标题栏的 proxy 图标跟随聚焦表面：聚焦终端等非文件表面时用该表面自己的图标，2026-12-04）
 

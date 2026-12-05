@@ -4,6 +4,13 @@ All notable changes to cmux are documented here.
 
 ## [未发布]
 
+### 修复（unit-tests 缓存恢复后仍全量重编：按 commit 时间还原源文件 mtime，Issue #156，2026-12-05）
+
+- **为什么改**：PR #157 给 unit-tests 加了 `/tmp/cmux-build` 缓存，两轮 `workflow_dispatch` 实测缓存确实恢复成功（10GB），但编译量几乎没降——SwiftCompile 12,838 行，冷构建 12,313 行，只省了 7 分钟。根因不在缓存本身：`actions/checkout` 写出的源文件 mtime 是**本次 checkout 的时间**，比缓存里 `.o` / `.swiftmodule` 的 mtime 新，xcodebuild 据此认定每个源文件都变了，缓存里的产物一个都用不上——缓存命中成立的前提是「文件没变」能被看见，而 mtime 是它唯一能看见的东西。
+- **改了什么**：① 新增 `scripts/ci/restore_file_mtimes.py`（纯标准库）：一次 `git log --format=%ct --name-only --no-renames HEAD` 走出每个被跟踪文件的「最后修改 commit 时间」（从新到旧遍历、第一次出现即最后修改），再批量 `os.utime` 还原；只处理 `isfile` 存在的常规文件、跳过 `.git`、不碰未跟踪文件；子模块从 `git submodule status --recursive` 逐个取自己的 `HEAD` 时间，递归刷新其下所有文件与目录（跳过各自的 `.git`；未初始化的子模块跳过，不能拿父仓库的答案顶上）；非 git 仓库 / git 命令失败 → stderr 说明原因 + exit 2，绝不降级成「全部设成现在」。实测 13,271 个文件 1.25 秒（第二次 0.76 秒）。② `.github/workflows/unit-tests.yml`：checkout 之后、缓存 restore 之前加一步「恢复源文件 mtime（让缓存 DerivedData 变成增量）」，注释写清两轮实测数据与根因。③ `.github/workflows/pr-checks.yml`：Issue #156 那条门禁 step 追加 `test_restore_file_mtimes.py`，脚本被删 / mtime 逻辑被改掉时门禁变红。
+- **怎么验证**：`python3 scripts/tests/test_restore_file_mtimes.py` 4 项全绿（最后修改时间归属、幂等、未跟踪文件不动、非 git 目录大声失败）；`python3 -m py_compile scripts/ci/restore_file_mtimes.py`；`actionlint` 过两个 workflow；在本仓库根实跑一次，13,271 个文件耗时 1.25 秒、`git status --porcelain` 只有新增脚本本身（mtime 不变 git status）。真实提速由合并后的 dispatch 观察：同一缓存被第二次复用时 `SwiftCompile` 行数应显著下降。
+- **边界**：① 子模块按「自己的 HEAD 时间」整体刷新——子模块指针一变就整体重编，粒度粗但不会漏编（保守方向正确）；② 不写 git index、不改工作区内容、不动未跟踪文件，只改 mtime；③ 只在 CI 用：本机开发不需要也不建议跑（本机文件的 mtime 是真实编辑时间，覆盖它反而会误导增量构建）；④ checkout 用 `fetch-depth: 1`，当前所有文件落到该 commit 的时间、粒度较粗（仍早于缓存产物，增量成立），拿到更深历史后自动变细；⑤ 缓存仍只影响速度、不影响断言。
+
 ### 变更（unit-tests 缓存 Debug 构建 + 耗时基线进 job summary，Issue #156，2026-12-05）
 
 - **为什么改**：tag 触发的 `unit-tests` 是全量回归的唯一执行点，但基线很慢，且看不出慢在哪：r32（run 45554930037）82 分钟，其中构建 57.3 分钟——`/tmp/cmux-build` 每轮都是空的，126 个 target 全部从头编；r33（run 47485537813）target 集合与用例数完全相同（3,236 条 XCTest / 9,454 条 Swift Testing），却跑到 160 分钟（构建 115.9 分钟），是 runner 性能波动，而且要靠事后翻日志才发现。这次只做两件事：把 Debug DerivedData 缓存起来、把分段耗时每轮写进 job summary，为后续分片压低测试阶段提供基线。

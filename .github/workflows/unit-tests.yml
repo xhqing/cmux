@@ -49,6 +49,21 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
+      # Issue #156（#157 之后的增量修复）：`actions/checkout` 写出的源文件 mtime 是
+      # 本次 checkout 的时间，比缓存里 `.o` / `.swiftmodule` 的 mtime 新，xcodebuild
+      # 因此判定「所有源文件都变了」、整套重编。两轮 dispatch 实测：缓存确实恢复
+      # 了（10GB），但 SwiftCompile 仍编了 12,838 行（冷构建 12,313 行），只省 7 分钟。
+      #
+      # 这里把每个文件 mtime 还原成「最后一次修改它的 commit 时间」——mtime 从此只
+      # 由内容历史决定、不再随 checkout 时间刷新，增量判定才真正看得出「没变」。
+      # 脚本只碰被跟踪文件、不改 git 状态（checkout 是 fresh clone、子模块已初始化，
+      # 子模块按它自己的 HEAD 时间整体刷新）。
+      #
+      # 注意 checkout 用 fetch-depth: 1（只有一个 commit）：所有文件会落到该 commit
+      # 的时间，依然早于缓存产物的 mtime，增量成立；拿到更深历史时粒度自动变细。
+      - name: 恢复源文件 mtime（让缓存 DerivedData 变成增量）
+        run: python3 scripts/ci/restore_file_mtimes.py --repo "${GITHUB_WORKSPACE}"
+
       # Issue #156：`/tmp/cmux-build` 以前每轮都是空的，126 个 target 全部从头编——
       # r32 实测构建 57.3 分钟、r33 因 runner 波动到 115.9 分钟。这里把 Debug 的
       # DerivedData 缓存起来：restore 在跑测试之前，save 在跑完之后，让下一轮

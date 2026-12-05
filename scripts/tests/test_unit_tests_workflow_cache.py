@@ -82,6 +82,18 @@ class UnitTestsWorkflowCacheTests(unittest.TestCase):
             "summary 必须记录分阶段耗时（汇总脚本或内联）",
         )
 
+    def test_llbuild_compares_contents_instead_of_mtimes(self) -> None:
+        # 跨 runner 恢复 DerivedData 时，源文件 mtime 不可复现；mtime 比对会把
+        # 整个工程重编（本仓库实测 12,838 vs 12,313 行）。项目里 app-host 测试
+        # 产物早就用 checksum-only 解决过同一问题（scripts/ci/
+        # compile-app-host-test-product.sh，run 36022099083：1,616 个文件只差
+        # mtime 也被重编），unit-tests 这条通道也必须开同一模式。
+        self.assertIn(
+            "XCBUILD_FILE_SYSTEM_MODE: checksum-only",
+            self.workflow,
+            "llbuild 必须按内容而不是 mtime 判断输入变化，否则缓存恢复后仍全量重编",
+        )
+
     def test_pr_gate_runs_this_guard(self) -> None:
         pr = read(PR_WORKFLOW)
         self.assertIn("test_unit_tests_workflow_cache.py", pr,

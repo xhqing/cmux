@@ -218,12 +218,9 @@ extension TerminalSurface {
         defer {
             if uncappedPixelSizeChanged { onNaturalGridInputsChanged?() }
         }
-        let fittedSize = mobileViewportFittedSize(
-            width: rawWpx,
-            height: rawHpx,
-            surface: surface,
-            reason: "updateSize"
-        )
+        // Phone-only viewport fitting was removed with #160; the fitted box is
+        // the natural pane size now.
+        let fittedSize = MobileViewportFitResult.passthrough(width: rawWpx, height: rawHpx)
         var wpx = fittedSize.width
         var hpx = fittedSize.height
         guard wpx > 0, hpx > 0 else { return false }
@@ -285,15 +282,6 @@ extension TerminalSurface {
         #if DEBUG
         Self.sizeLog("updateSize-call surface=\(id.uuidString.prefix(8)) size=\(wpx)x\(hpx) prev=\(lastPixelWidth)x\(lastPixelHeight) changed=\((scaleChanged || sizeChanged) ? 1 : 0)")
         #endif
-
-        if mobileViewportCellLimit != nil {
-            updateMobileViewportBorder(
-                appliedWidth: wpx,
-                appliedHeight: hpx,
-                baseWidth: rawWpx,
-                baseHeight: rawHpx
-            )
-        }
 
         guard scaleChanged || sizeChanged || fittedSize.fontChanged else { return false }
 

@@ -6,7 +6,7 @@ import Foundation
 /// `CGSessionCopyCurrentDictionary()` and the `com.apple.screenIsLocked` /
 /// `com.apple.screenIsUnlocked` distributed notifications. Either can be
 /// absent in a given macOS version or session context, so the live provider
-/// ORs both (`MacPresenceMonitor.consoleSessionActiveAndUnlocked`). If both
+/// ORs both. If both
 /// miss a lock, the failure mode is bounded: the 120 s hardware-idle rule
 /// flips the Mac to away on its own shortly after the user leaves.
 @MainActor

@@ -1,6 +1,5 @@
 import CmuxCloudTui
 import CmuxAuthRuntime
-import CmuxMobileHost
 import CryptoKit
 import CmuxSettings
 import Darwin

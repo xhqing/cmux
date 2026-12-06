@@ -496,7 +496,7 @@ extension TerminalController {
             "version": 2,
             "socket_path": socketServer.currentSocketPath,
             "access_mode": socketServer.accessMode.rawValue,
-            "capabilities": MobileHostService.mobileHostCapabilities,
+            "capabilities": [String: Any](),
             "methods": methods.sorted()
         ]
     }

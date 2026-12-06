@@ -50,7 +50,6 @@ extension AppDelegate {
     /// Rewrites a parked phone reply to the surface's current workspace when
     /// its notification explicitly permits live-owner retargeting.
     ///
-    /// The reply inbox is already authenticated by ``PhoneReplyInboxClient``;
     /// this helper is deliberately limited to that internal relay path. Direct
     /// mobile RPCs retain their workspace/window authorization and routing
     /// selectors, and must not use this global surface re-home. A confined
@@ -158,7 +157,7 @@ extension AppDelegate {
         // remain separate. `surface.send_text` plus a trailing carriage return
         // writes a raw byte, which full-screen agent editors render as a
         // newline instead of treating it as Return.
-        switch await TerminalController.shared.v2MobileTerminalPaste(params: [
+        switch await TerminalController.shared.v2ComposerPasteBlock(params: [
             "workspace_id": target.tabId.uuidString,
             "surface_id": surfaceId.uuidString,
             "text": text,

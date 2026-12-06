@@ -340,7 +340,7 @@ class GhosttyApp {
         globalFontMagnificationPercent: {
             GhosttyApp.shared.appliedGlobalFontMagnificationPercent
         },
-        terminalWork: TerminalSurfaceWorkDiagnostics(log: MobileHostDiagnostics.log) { workspaceID in
+        terminalWork: TerminalSurfaceWorkDiagnostics(log: AppDiagnostics.log) { workspaceID in
             TerminalGeometryDiagnostics().context(workspaceID: workspaceID, transition: .unknown)
         }
     )

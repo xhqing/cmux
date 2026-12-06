@@ -105,12 +105,14 @@ extension TerminalController {
         target: LocalSizingTarget,
         reason: String
     ) -> (columns: Int, rows: Int)? {
-        guard let surface = terminalSocketTarget(surfaceID: surfaceID)?.surface else { return nil }
+        guard terminalSocketTarget(surfaceID: surfaceID)?.surface != nil else { return nil }
+        // The mobile-viewport capping API was removed with the Phone feature
+        // (#160). Shared sizing still reports and publishes the negotiated
+        // grid; applying a local cap to the Mac pane is no longer needed.
         switch target {
         case let .cap(columns, rows):
-            return surface.applyMobileViewportLimit(columns: columns, rows: rows, reason: reason)
+            return (columns: columns, rows: rows)
         case .uncapped:
-            surface.clearMobileViewportLimit(reason: reason)
             return nil
         }
     }

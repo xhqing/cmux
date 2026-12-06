@@ -240,6 +240,12 @@ struct PanelContentView: View {
                 )
             }
 
+        case .mobilePairing:
+            // Phone pairing panel was removed (#160). Old session snapshots can
+            // still reference this panel type; show the unavailable placeholder
+            // instead of crashing the view tree.
+            TerminalPanelUnavailableView(appearance: appearance)
+
         }
     }
 

@@ -10452,66 +10452,6 @@ extension Notification.Name {
     )
 }
 
-private final class TerminalViewportBorderOverlayView: NSView {
-    var effectiveSize: CGSize? {
-        didSet { needsDisplay = true }
-    }
-
-    var drawsVisibleAreaBorder = false {
-        didSet { needsDisplay = true }
-    }
-    var drawsVisibleAreaRightBorder = false {
-        didSet { needsDisplay = true }
-    }
-    var drawsVisibleAreaBottomBorder = false {
-        didSet { needsDisplay = true }
-    }
-
-    override var acceptsFirstResponder: Bool { false }
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard drawsVisibleAreaBorder,
-              let effectiveSize,
-              effectiveSize.width > 1,
-              effectiveSize.height > 1 else {
-            return
-        }
-
-        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        let lineWidth = 1 / max(1, scale)
-        let width = min(effectiveSize.width, bounds.width)
-        let height = min(effectiveSize.height, bounds.height)
-        guard width > lineWidth, height > lineWidth else { return }
-
-        let path = NSBezierPath()
-        path.lineWidth = lineWidth
-        let x = width - lineWidth / 2
-        let y = height - lineWidth / 2
-        if drawsVisibleAreaRightBorder {
-            path.move(to: NSPoint(x: x, y: 0))
-            path.line(to: NSPoint(x: x, y: y))
-        }
-        if drawsVisibleAreaBottomBorder {
-            path.move(to: NSPoint(x: 0, y: y))
-            path.line(to: NSPoint(x: x, y: y))
-        }
-        // Stroke the exact window-chrome separator color used by the pane outline,
-        // sidebar trailing edge, and tab-bar separators (one source of truth), so the
-        // iOS-connected viewport border is pixel-identical to every other border in the
-        // app instead of the previous hardcoded near-white separator stroke.
-        WindowChromeColorResolver()
-            .separatorColor(forChromeBackground: GhosttyBackgroundTheme.currentColor())
-            .setStroke()
-        path.stroke()
-    }
-}
-
 final class GhosttySurfaceScrollView: NSView {
     enum FlashStyle {
         case navigation
@@ -10549,7 +10489,6 @@ final class GhosttySurfaceScrollView: NSView {
     private let scrollView: GhosttyScrollView
     private let documentView: NSView
     let surfaceView: GhosttyNSView
-    private let mobileViewportBorderOverlayView = TerminalViewportBorderOverlayView(frame: .zero)
     /// Shared-terminal bounds (docs/shared-terminal-sizing.md); supersedes the
     /// legacy phone border while a snapshot is shown.
     let terminalSizeBoundsOverlayView = TerminalSizeBoundsOverlayView()
@@ -10884,9 +10823,7 @@ final class GhosttySurfaceScrollView: NSView {
         backgroundView.terminalScrollView = scrollView
         addSubview(backgroundView)
         addSubview(scrollView)
-        mobileViewportBorderOverlayView.isHidden = true
-        addSubview(mobileViewportBorderOverlayView, positioned: .above, relativeTo: scrollView)
-        addSubview(terminalSizeBoundsOverlayView, positioned: .above, relativeTo: mobileViewportBorderOverlayView)
+        addSubview(terminalSizeBoundsOverlayView, positioned: .above, relativeTo: scrollView)
         paneDropTargetView.hostedView = self
         addSubview(paneDropTargetView, positioned: .above, relativeTo: nil)
         synchronizeScrollbarAppearance()
@@ -11367,7 +11304,6 @@ final class GhosttySurfaceScrollView: NSView {
             size: CGSize(width: targetSize.width, height: documentView.frame.height)
         )
         _ = setFrameIfNeeded(documentView, to: targetDocumentFrame)
-        _ = setFrameIfNeeded(mobileViewportBorderOverlayView, to: contentFrame)
         if setFrameIfNeeded(terminalSizeBoundsOverlayView, to: contentFrame) {
             terminalSizeBoundsOverlayView.refreshGeometry()
         }
@@ -11424,16 +11360,6 @@ final class GhosttySurfaceScrollView: NSView {
         sessionContentWidthPresentation.contentFrame(in: bounds)
     }
 
-    func setMobileViewportBorder(size: CGSize?, drawRight: Bool, drawBottom: Bool) {
-        let isVisible = drawRight || drawBottom
-        mobileViewportBorderOverlayView.effectiveSize = size
-        mobileViewportBorderOverlayView.drawsVisibleAreaBorder = isVisible
-        mobileViewportBorderOverlayView.drawsVisibleAreaRightBorder = drawRight
-        mobileViewportBorderOverlayView.drawsVisibleAreaBottomBorder = drawBottom
-        mobileViewportBorderOverlayView.isHidden = !isVisible || terminalSizeBoundsOverlayView.isPresentingSharing
-        terminalSizeBoundsOverlayView.refreshGeometry()
-    }
-
     /// Shows (or clears) a shared terminal's size state over this pane.
     func setTerminalSharingSnapshot(
         _ snapshot: TerminalSharingSnapshot?,
@@ -11446,11 +11372,6 @@ final class GhosttySurfaceScrollView: NSView {
         overlay.onShowSizePanel = onShowSizePanel
         overlay.onReattach = onReattach
         overlay.update(snapshot: snapshot)
-        if overlay.isPresentingSharing {
-            mobileViewportBorderOverlayView.isHidden = true
-        } else if mobileViewportBorderOverlayView.drawsVisibleAreaBorder {
-            mobileViewportBorderOverlayView.isHidden = false
-        }
     }
 
     @discardableResult
@@ -11716,12 +11637,6 @@ final class GhosttySurfaceScrollView: NSView {
         layer.backgroundColor = color.cgColor
         layer.isOpaque = color.alphaComponent >= 1.0
         CATransaction.commit()
-        // The viewport border strokes the window-chrome separator color, which tracks the
-        // terminal background/theme. Repaint it when the background changes (e.g. theme
-        // switch) so a connected iOS device's visible-area border stays in sync.
-        if !mobileViewportBorderOverlayView.isHidden {
-            mobileViewportBorderOverlayView.needsDisplay = true
-        }
     }
 
     /// Keeps the shared-backdrop cutout view present only while a pane-local fill needs it.

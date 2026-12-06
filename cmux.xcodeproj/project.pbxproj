@@ -4457,6 +4457,7 @@
 		BB000000000000000000000C /* BrowserDialogBroker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000000C /* BrowserDialogBroker.swift */; };
 		BB000000000000000000000D /* TerminalController+ComposerPaste.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000000D /* TerminalController+ComposerPaste.swift */; };
 		BB000000000000000000000E /* TerminalController+WorkspaceListPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000000E /* TerminalController+WorkspaceListPayload.swift */; };
+		BB000000000000000000000F /* TerminalController+ControlMobileHostContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000000F /* TerminalController+ControlMobileHostContext.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8824,6 +8825,7 @@
 		AA000000000000000000000C /* BrowserDialogBroker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BrowserDialogBroker.swift; sourceTree = "<group>"; };
 		AA000000000000000000000D /* TerminalController+ComposerPaste.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "TerminalController+ComposerPaste.swift"; sourceTree = "<group>"; };
 		AA000000000000000000000E /* TerminalController+WorkspaceListPayload.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "TerminalController+WorkspaceListPayload.swift"; sourceTree = "<group>"; };
+		AA000000000000000000000F /* TerminalController+ControlMobileHostContext.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "TerminalController+ControlMobileHostContext.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -9658,6 +9660,7 @@
 		A5001041 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				AA000000000000000000000F /* TerminalController+ControlMobileHostContext.swift */,
 				AA000000000000000000000E /* TerminalController+WorkspaceListPayload.swift */,
 				AA000000000000000000000D /* TerminalController+ComposerPaste.swift */,
 				AA000000000000000000000C /* BrowserDialogBroker.swift */,
@@ -14181,6 +14184,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BB000000000000000000000F /* TerminalController+ControlMobileHostContext.swift in Sources */,
 				BB000000000000000000000E /* TerminalController+WorkspaceListPayload.swift in Sources */,
 				BB000000000000000000000D /* TerminalController+ComposerPaste.swift in Sources */,
 				BB000000000000000000000C /* BrowserDialogBroker.swift in Sources */,

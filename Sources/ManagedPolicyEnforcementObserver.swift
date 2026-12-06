@@ -9,8 +9,8 @@ import Foundation
 /// enforcement (closing live browser panes) and posts
 /// `BrowserAvailabilitySettings.didChangeNotification` so gated UI refreshes;
 /// when the remote-control policy flips either way it runs the injected
-/// mobile enforcement (`MobileHostService.syncToSettings()`, which tears the
-/// host down or re-arms it); when the Cloud policy flips either way it runs
+/// the injected remote-control enforcement when that policy flips; when the
+/// Cloud policy flips either way it runs
 /// the injected Cloud enforcement (teardown of Cloud workspaces, providers,
 /// and the managed VPN on activation; discovery restart on lift), and also at
 /// construction when the policy is already forced; when the remote-connections
@@ -80,15 +80,9 @@ final class ManagedPolicyEnforcementObserver {
         browserURLAllowlistPolicy: @escaping () -> BrowserURLAllowlistPolicy = {
             BrowserURLAllowlistPolicy(defaults: .standard)
         },
-        isRemoteControlDisabledByPolicy: @escaping () -> Bool = {
-            MobileRemoteControlPolicy.isDisabled
-        },
-        isDeviceDiscoveryDisabledByPolicy: @escaping () -> Bool = {
-            MobileRemoteControlPolicy.isDeviceDiscoveryDisabled()
-        },
-        isIncomingAccessDisabledByPolicy: @escaping () -> Bool = {
-            MobileRemoteControlPolicy.isIncomingAccessDisabled()
-        },
+        isRemoteControlDisabledByPolicy: @escaping () -> Bool = { false },
+        isDeviceDiscoveryDisabledByPolicy: @escaping () -> Bool = { false },
+        isIncomingAccessDisabledByPolicy: @escaping () -> Bool = { false },
         isCloudDisabledByPolicy: @escaping () -> Bool = {
             ManagedDevicePolicy().isEnforced(.disableCloud)
         },

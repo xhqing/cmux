@@ -127,15 +127,12 @@ final class MachinesPanelViewModel: ObservableObject {
     let client: VMClient?
     /// The realtime `vms` stream for this panel; nil when the composition root
     /// has no auth coordinator (tests), in which case the list only polls.
-    let vmSync: CloudVMSyncSubscriber?
     /// True while the `vms` socket is delivering frames. The routine poll
     /// stretches to ``streamingPollInterval`` because the stream carries
     /// changes; the poll then only covers `limits` and anything the stream lost.
     private(set) var isVMSyncConnected = false
     /// The refresh generation and pin scope the running stream was started
     /// under; a frame from an older start is dropped like a stale list read.
-    var vmSyncGeneration: UInt64 = 0
-    var vmSyncScope: String?
     let isCloudEnabled: @MainActor () -> Bool
     let pollingClock: any Clock<Duration>
     /// Posts `NSWorkspace.didWakeNotification`; injectable for tests.
@@ -212,7 +209,6 @@ final class MachinesPanelViewModel: ObservableObject {
         machinePinStore: CloudMachinePinStore? = nil,
         resourceStats: VMResourceStatsStore? = nil,
         client: VMClient? = nil,
-        vmSync: CloudVMSyncSubscriber? = nil,
         pollingClock: any Clock<Duration> = ContinuousClock(),
         wakeNotificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
         lifecycleNotificationCenter: NotificationCenter = .default,
@@ -229,7 +225,6 @@ final class MachinesPanelViewModel: ObservableObject {
     ) {
         let networkClient = client ?? VMClient.shared
         self.client = networkClient
-        self.vmSync = vmSync
         self.pollingClock = pollingClock
         self.wakeNotificationCenter = wakeNotificationCenter
         self.lifecycleNotificationCenter = lifecycleNotificationCenter
@@ -297,9 +292,6 @@ final class MachinesPanelViewModel: ObservableObject {
             MainActor.assumeIsolated { self?.readUnreadTerminalIDs() }
         }
         readUnreadTerminalIDs()
-        vmSync?.setEventHandler { [weak self] event in
-            self?.vmSyncDidEmit(event)
-        }
         if let networkClient {
             networkTask = Task { [weak self, networkClient] in
                 let changes = await networkClient.networkChanges()
@@ -752,61 +744,16 @@ final class MachinesPanelViewModel: ObservableObject {
     /// Starts (or keeps) the stream under the current account and team, fenced
     /// to this refresh generation and pin scope. Polling owns the lifecycle:
     /// the stream lives exactly while the panel polls.
-    func startVMSync() {
-        guard let vmSync else { return }
-        vmSyncGeneration = refreshGeneration
-        vmSyncScope = machinePinStore?.scopeIdentifier
-        vmSync.start()
-    }
+    func startVMSync() {}
 
     func stopVMSync() {
-        // Cleared first so the stop's own `.disconnected` event finds nothing
-        // to change and does not re-arm a poll loop the caller is retiring.
+        // Cleared first so a retired poll loop is never re-armed.
         isVMSyncConnected = false
-        vmSync?.stop()
     }
 
     /// Starts recording stream changes for the REST read about to begin.
     func beginRestReadStreamCapture() {
         streamChangesDuringRestRead = []
-    }
-
-    private func vmSyncDidEmit(_ event: CloudVMSyncSubscriber.Event) {
-        guard vmSyncGeneration == refreshGeneration, vmSyncScope == machinePinStore?.scopeIdentifier,
-              isCloudEnabled() else { return }
-        switch event {
-        case .connected:
-            setVMSyncConnected(true)
-            // Changes during the gap are not replayed in full, and the REST
-            // list is the only source of `limits`: read it on every (re)connect.
-            refresh(routinePoll: true)
-        case .disconnected:
-            setVMSyncConnected(false)
-        case .snapshot(let records, let backfilled):
-            // An unbackfilled snapshot holds only rows written since the
-            // collection shipped: it may add and update, never remove.
-            applyVMChanges(
-                upserts: records.compactMap(\.summary),
-                deletions: backfilled ? Set(records.filter(\.deleted).map(\.id)) : [],
-                authoritative: backfilled
-            )
-        case .delta(let records):
-            applyVMChanges(
-                upserts: records.compactMap(\.summary),
-                deletions: Set(records.filter(\.deleted).map(\.id)),
-                authoritative: false
-            )
-        }
-    }
-
-    private func setVMSyncConnected(_ connected: Bool) {
-        guard isVMSyncConnected != connected else { return }
-        isVMSyncConnected = connected
-        // The routine cadence changed: re-arm the sleeping poll so the new
-        // interval applies now instead of after the old one elapses.
-        guard pollTask != nil else { return }
-        pollTask?.cancel(); pollTask = nil
-        armPollLoop()
     }
 
     /// Merges pushed machine changes into the rows in place. `upserts` replace

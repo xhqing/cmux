@@ -333,10 +333,7 @@ extension TerminalController {
         case let .failure(result):
             return result
         case let .existing(resolution):
-            return mobileWorkspaceCreateResult(
-                resolution: resolution,
-                params: createParams
-            )
+            return mobileWorkspaceCreateResult(resolution: resolution, params: createParams)
         case let .completed(_, operationID):
             return Self.v2MobileCompletedOperationResult(operationID: operationID)
         case let .ready(ready):
@@ -426,17 +423,7 @@ extension TerminalController {
         )
         switch createResult {
         case let .ok(payload):
-            let createdWorkspaceID = (payload as? [String: Any])?["workspace_id"] as? String
-            if let createdWorkspaceID {
-                createParams["workspace_id"] = createdWorkspaceID
-            }
-            // workspace.updated emit is handled by MobileWorkspaceListObserver
-            // which watches TabManager.tabsPublisher directly. Don't fire here.
-            return v2MobileWorkspaceList(
-                params: createParams,
-                tabManager: preparation.tabManager,
-                createdWorkspaceID: createdWorkspaceID
-            )
+            return .ok(payload)
         case .err:
             if operationAlreadyAccepted,
                let operationID = preparation.operationID {
@@ -464,13 +451,10 @@ extension TerminalController {
         resolution: TaskCreateWorkspaceResolution,
         params: [String: Any]
     ) -> V2CallResult {
-        let workspaceID = resolution.workspace.id.uuidString
-        var listParams = params
-        listParams["workspace_id"] = workspaceID
-        return v2MobileWorkspaceList(
-            params: listParams,
-            tabManager: resolution.candidate.tabManager,
-            createdWorkspaceID: workspaceID
-        )
+        _ = params
+        return .ok([
+            "workspace_id": resolution.workspace.id.uuidString,
+            "window_id": v2OrNull(v2ResolveWindowId(tabManager: resolution.candidate.tabManager)?.uuidString),
+        ])
     }
 }

@@ -4,6 +4,15 @@ All notable changes to cmux are documented here.
 
 ## [未发布]
 
+### 移除（Phone 功能与 Devices 设备联动，Issue #160 / #101，2026-12-06）
+
+- **为什么改**：用户明确「Phone 那部分功能不需要了」（2026-12-05）。Phone（iPhone/iPad 配对、推送、模拟器/浏览器串流、手机端 Agent Chat 数据通道）与 Devices（同一账号其它 Mac 的发现、配对、终端镜像、侧边栏 My Devices 入口）占据约一成代码量与对应测试面积，且与 Cloud / Auth 装配点深度耦合，是 #101「移除 Cloud / Mobile / Devices / Auth，只保留 Remote」的第一组。
+- **改了什么**：① 删除 `Sources/Mobile`（62 个文件）、`Sources/Devices`（53 个）、`Sources/TerminalController+Mobile*.swift`（20 个）、`Packages/macOS/CmuxMobileHost`（44 个）与 `CmuxPhonePush`（11 个）；② Cloud 目录删除 13 个 Phone/Presence 文件，并删除 `CmuxCloud` 包里只服务手机推送的 `PhonePush/` 12 个文件与其测试；③ 移除全部装配点：`TerminalController`（mobile host v2 RPC 与视图上报共约 1800 行）、`AppDelegate`（配对/推送/设备注册/presence 装配）、Host Settings 的 Mobile / Iroh 面板实现、通知页「转发到 iPhone」整段、浏览器面板的 Mobile 串流与配对面板、Cloud 树的 My Devices 入口与设备行、Workspace / Surface 的 Device 终端与布局宿主、`MacAuthComposition` 的登出清理、pbxproj 的 469 处引用；④ `cmuxTests` 删除 Mobile/Phone/Device/Devices 专用测试 55 个，pbxproj 同步清理。
+- **保留**：Remote（SSH/tmux）一行未动——`Sources/RemoteTmux*`、`Packages/macOS/CmuxRemoteSession` / `CmuxRemoteWorkspace` / `CmuxRemoteDaemon` 及其测试；共享包 `CMUXMobileCore`、`CmuxAgentChat`、`CmuxFoundation`、`CmuxTerminalSharing` 保留。Agent Chat 的会话注册表/转写服务（桌面侧会话列表、全局搜索、Current Work 使用）从 `Sources/Mobile/AgentChat` 与 `CmuxMobileHost/AgentChat` 迁到 `Sources/AgentChat/`；CLI 浏览器对话框仲裁需要的 `MobileBrowserDialogBroker` 迁到 `Sources/BrowserDialogBroker.swift`；诊断环改名为 `AppDiagnostics`。
+- **怎么验证**：`python3 scripts/tests/test_phone_devices_removed.py` 6 项全绿；`grep -rn "MobileHostService\|MobileStateSync\|MobilePairingPanel\|DeviceLinkRuntime\|DevicePresenceSubscriber" Sources` 无输出；`swiftc -parse -enable-bare-slash-regex` 过全部改动的 Swift 文件（与 PR `checks` 同口径）；`./scripts/lint-pbxproj-test-wiring.sh` 通过；`plutil -convert json` 校验 pbxproj 结构合法、无新增悬空引用。真编译由分支上的 `build-macos` 验证（本机无完整 Xcode）。
+- **风险与边界**：① 这是约 1.3 万行的删除，`TerminalController` / `AppDelegate` / Cloud 树 / 浏览器对话框是耦合最深的四处，编译错误需靠 2~3 轮 `build-macos` 收敛；② 混合测试文件（`NotificationFeedHistoryTests`、`TerminalAndGhosttyTests`、`WorkspaceCreateWorkingDirectoryTests`、`ManagedPolicy*Tests`、AgentChat 系列等）仍引用被删的 mobile RPC / `CmuxMobileHost` 模块，需测试责任方按保留功能裁剪（Worker 不改测试）；③ 测试主机（Settings 的 Networking / My Devices 面板）由 `CmuxSettingsUI` 包提供，本次只移除了其宿主实现，面板本身留待第二组清理；④ Cloud 树里的设备行渲染代码保留但数据源已断（tree source 改为 `.cloud`），随第二组删 Cloud 时一并清理。
+
+
 ### 修复（unit-tests 的 llbuild 改为按内容比对：缓存恢复后主 target 不再全量重编，Issue #156，2026-12-06）
 
 - **为什么改**：PR #158 还原源文件 mtime 之后，第三轮实测（run2b 47545547501）依赖包确实增量了，但主 target `cmux` 仍有 5,451 个编译任务全量重编、和冷构建一模一样（SwiftCompile 7,709 行 vs 冷 12,838 行，构建 75.4 分钟）。根因不在源文件 mtime，而在 llbuild 的文件比对模式：它默认按 mtime 判断输入是否变化，而跨 runner 恢复的缓存产物与本次 checkout 的源文件之间，mtime 本来就不可重现。

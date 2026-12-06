@@ -517,7 +517,7 @@ extension TerminalSurface {
         nextFitState.updateDurableBase(to: targetRuntimePoints)
         if nextFitState.fittedRuntimePointSize
                 != previousFittedRuntimePoints,
-           !performMobileViewportFontPointSizeAction(
+           !performFontPointSizeAction(
                 nextFitState.fittedRuntimePointSize
            ) {
             return .failed
@@ -560,7 +560,7 @@ extension TerminalSurface {
 
         if nextFitState.fittedRuntimePointSize
                 != previousFitState.fittedRuntimePointSize,
-           !performMobileViewportFontPointSizeAction(
+           !performFontPointSizeAction(
                 nextFitState.fittedRuntimePointSize
            ) {
             return .failed
@@ -687,7 +687,7 @@ extension TerminalSurface {
                 commitDurableState()
                 return .alreadySatisfied
             }
-            guard performMobileViewportFontPointSizeAction(
+            guard performFontPointSizeAction(
                 desiredLiveRuntimePoints
             ) else {
                 return .failed
@@ -980,5 +980,16 @@ extension TerminalSurface {
             return nil
         }
         return lineage.basePoints
+    }
+}
+
+extension TerminalSurface {
+    /// Applies a font point size through the same binding action the size
+    /// controls use. Formerly `performMobileViewportFontPointSizeAction` in
+    /// the Phone-only viewport-fit file (#160): the font-size lineage paths
+    /// still need it, but nothing here is mobile-specific.
+    @MainActor
+    func performFontPointSizeAction(_ points: Float) -> Bool {
+        performInternalBindingAction(ghosttySetFontSizeBindingAction(points))
     }
 }

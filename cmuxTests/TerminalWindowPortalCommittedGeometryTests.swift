@@ -1,6 +1,5 @@
 import AppKit
 import CMUXAgentLaunch
-import CmuxMobileHost
 import CmuxTerminal
 import CmuxTerminalCore
 import GhosttyKit

@@ -184,14 +184,6 @@ extension TabManager: SidebarGitHosting {
         SidebarWorkspaceDetailDefaults.pullRequestActivity(defaults: .standard)
     }
 
-    func mobileHostHasRecentActivity(within interval: TimeInterval) -> Bool {
-        MobileHostRequestActivity.hasRecentActivity(within: interval)
-    }
-
-    func mobileHostQuietDelay(for interval: TimeInterval) -> TimeInterval {
-        MobileHostRequestActivity.quietDelay(for: interval)
-    }
-
     /// Reports whether the app-wide terminal input admission window is active.
     func terminalTypingIsActive(within interval: TimeInterval) -> Bool {
         terminalTypingQuietDelay(for: interval) > 0

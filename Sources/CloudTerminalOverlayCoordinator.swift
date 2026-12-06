@@ -102,9 +102,8 @@ final class CloudTerminalOverlayCoordinator {
                 session.cancelConnectionAttempt()
             }
         }
-        let dismissDevice: (() -> Void)?
-        if let deviceStatus { dismissDevice = { deviceStatus.dismiss() } }
-        else { dismissDevice = nil }
+        // Device attachment dismissal went away with the Devices feature (#160).
+        let dismissDevice: (() -> Void)? = nil
         apply(
             visible ? presentation : nil,
             in: destination,

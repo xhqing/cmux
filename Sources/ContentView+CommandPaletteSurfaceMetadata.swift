@@ -68,7 +68,7 @@ extension ContentView {
         case .cloudVMLoading:
             return ["cloud", "vm", "loading"]
         case .mobilePairing:
-            return ContentView.commandPaletteMobileConnectKeywords
+            return ["mobile", "phone", "pairing", "connect"]
         case .accountSignIn:
             return ["account", "auth", "profile", "sign in"]
         case .cloudVPNSetup:

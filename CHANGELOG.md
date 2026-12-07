@@ -2,7 +2,7 @@
 
 All notable changes to cmux are documented here.
 
-## [未发布]
+## [0.65.2.2-r34] - 2026-12-07
 
 ### 修复（Markdown 就地编辑：含行内公式的段落 / 列表 / 标题点不开，数学笔记像编辑失效，Issue #162，2026-12-07）
 

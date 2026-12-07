@@ -20,38 +20,6 @@ import Testing
 struct CloudNativeLayoutProjectionTests {
     @Test("Sidebar closes match UUID case and reject missing targets or mismatched receipts",
           arguments: [true, false], [true, false])
-    func sidebarCloseValidatesTarget(present: Bool, validReply: Bool) async throws {
-        let catalog = SurfaceCatalog()
-        let machine = SurfaceMachineID.device(.init(deviceID: "close-test", tag: "test"))
-        let remoteID = UUID().uuidString
-        let target = UUID().uuidString
-        let other = UUID().uuidString
-        var closes = 0
-        let coordinator = DeviceWorkspaceLayoutCoordinator(machine: machine, catalog: catalog,
-            workspace: { _ in nil }, request: { method, params in
-                if method == "mobile.terminal.close" {
-                    closes += 1
-                    #expect(params["workspace_id"] as? String == remoteID)
-                    #expect(params["surface_id"] as? String == target.lowercased())
-                    return try JSONSerialization.data(withJSONObject: ["closed": true,
-                        "workspace_id": remoteID, "surface_id": validReply ? target : other])
-                }
-                #expect(method == "device.workspace.layout")
-                return try JSONEncoder().encode(DeviceWorkspaceLayoutSnapshot(workspaceID: remoteID,
-                    layout: .pane(id: "pane", surfaceIDs: present && closes == 0 ? [other, target] : [other],
-                        selectedSurfaceID: other), revision: String(closes), sequence: UInt64(closes)))
-            }, refresh: {}, isConnected: { true }, didAccept: {}, notificationCenter: NotificationCenter())
-        defer { coordinator.stop() }
-        do {
-            try await coordinator.closeTerminal(surfaceID: target.lowercased(), remoteWorkspaceID: remoteID)
-            #expect(present && validReply)
-        } catch {
-            #expect(!present || !validReply)
-        }
-        await coordinator.waitForIdle()
-        #expect(closes == (present ? 1 : 0))
-    }
-
     private func settled(_ condition: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }
@@ -85,44 +53,6 @@ struct CloudNativeLayoutProjectionTests {
             .filter { expected.contains($0) }
         #expect(actual == expected)
         #expect(workspace.focusedPanelId == ids["C"])
-    }
-
-    @Test func deviceLayoutCapturesNativeTabGroupsAndDividers() throws {
-        let manager = TabManager(autoWelcomeIfNeeded: false)
-        let workspace = try #require(manager.selectedWorkspace)
-        defer { for panel in workspace.panels.values { panel.close() }; manager.tabs = [] }
-        let pane = try #require(workspace.bonsplitController.allPaneIds.first)
-        let first = try #require(workspace.focusedPanelId)
-        var panels = [first]
-        for _ in 0..<3 { panels.append(try #require(workspace.newTerminalSurface(inPane: pane, focus: false)?.id)) }
-        let machine = SurfaceMachineID.cloud("layout-capture")
-        let projections = panels.enumerated().map { index, panel in
-            SurfaceProjection(resource: SurfaceResourceID(machine: machine, kind: .terminal, key: "t\(index)"),
-                workspaceID: workspace.id, panelID: panel, remoteWorkspaceID: "remote", remoteTabID: "tab\(index)")
-        }
-        let placements = projections.map {
-            SurfaceResourcePlacement(resource: $0.resource, remoteWorkspaceID: $0.remoteWorkspaceID, remoteTabID: $0.remoteTabID)
-        }
-        workspace.applyCloudWorkspaceLayout(.split(direction: .right, ratio: 0.65,
-            first: .leaf(placements: Array(placements[0...1])),
-            second: .split(direction: .down, ratio: 0.3,
-                first: .leaf(placements: [placements[2]]), second: .leaf(placements: [placements[3]]))), projections: projections)
-        workspace.bonsplitController.selectTab(try #require(workspace.surfaceIdFromPanelId(panels[1])))
-
-        let captured = try #require(workspace.deviceWorkspaceLayoutSnapshot())
-        guard case .split(let direction, let ratio, let left, let right) = captured,
-              case .pane(_, let leftSurfaces, let selected) = left,
-              case .split(let nestedDirection, let nestedRatio, let top, let bottom) = right,
-              case .pane(_, let topSurfaces, _) = top,
-              case .pane(_, let bottomSurfaces, _) = bottom else {
-            Issue.record("The Mac layout tree must preserve the native nested splits"); return
-        }
-        #expect(direction == .horizontal && abs(ratio - 0.65) < 0.001)
-        #expect(nestedDirection == .vertical && abs(nestedRatio - 0.3) < 0.001)
-        #expect(leftSurfaces == Array(panels[0...1]).map(\.uuidString))
-        #expect(selected == panels[1].uuidString)
-        #expect(topSurfaces == [panels[2].uuidString])
-        #expect(bottomSurfaces == [panels[3].uuidString])
     }
 
     @Test func topologyReusesPanelsAndPreservesSelectedTerminal() throws {

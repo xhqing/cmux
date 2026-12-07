@@ -4,6 +4,13 @@ All notable changes to cmux are documented here.
 
 ## [未发布]
 
+### 修复（Markdown 就地编辑：含行内公式的段落 / 列表 / 标题点不开，数学笔记像编辑失效，Issue #162，2026-12-07）
+
+- **为什么改**：用户报告一篇数学笔记在「就地编辑」模式下滑钮拨到「笔」后点内容毫无反应。实测该文档 125 个块里只有 42 块能编辑、81 块因含行内公式被**静默拒绝**——`canEditBlock` 把 `.cmux-math` / `.katex` 整类判为不可编辑，而点击被拒绝时既没有提示也没有光标，看起来就是功能失效。另有一个叠加问题：KaTeX 渲染时执行 `el.innerHTML = …` 把原本用于回写的隐藏 `.cmux-source` 覆盖掉了，所以即使放开限制也无法无损写回公式源码。
+- **改了什么**：① `Resources/markdown-viewer/shell.html`：`renderKaTeXBlocks` 渲染前摘下 `.cmux-source`、渲染后原样挂回，保留公式的原始 TeX；`__cmuxRenderMarkdown` 在开头比较 `CmuxMarkdownEditor.currentSource()`，宿主回声（面板把页面刚提交的文档推回来、保存重推同一份）直接跳过整篇重渲染，只重新打块区间——数学文档的 KaTeX 后处理 DOM 永远不可能与重新解析的 HTML 相等，旧比较会在每次回声时整篇替换、把用户刚点开的下一块连同光标一起冲掉。② `Resources/markdown-viewer/markdown-editor.js`：行内公式改成 `contenteditable=false` 的原子岛——块的普通文字照常编辑，光标落在岛外，提交时按 `.cmux-source` 的原始 TeX 写回；`canEditBlock` 只拒绝独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 与只剩公式的块，并且忽略 KaTeX 内部的 `<svg>`（`\sqrt` 等符号会生成 SVG，但它在公式岛内、可从源码回写）；Backspace / Delete 与 `beforeinput` 在删除会带走公式岛时阻止删除，避免提交时静默丢公式；IME 组合输入不拦。
+- **怎么验证**：`swift scripts/tests/test_markdown_editor_inplace.swift` 73 项全绿（原 63 项 + 新增场景 14：段落 / 列表 / 标题 / 引用里的行内公式可编辑且源码原样保留、独立公式块仍只读；场景 15：宿主回声保留另一个块的编辑态），实现前这 10 条断言是红的；`node --check` 过 `markdown-editor.js`；真实数学文档（125 块）可编辑块从 42 升到 87（其余 38 块是独立公式块、表格与分隔线），`\sqrt` 标题可编辑、公式源码不变；连续 Backspace / `beforeinput` 在公式岛旁的删除均被拦下（`keydownPrevented` / `beforeinputPrevented` 为 true）且公式源码保留。
+- **边界**：① 公式本身仍不在就地编辑里改（岛内是 KaTeX 渲染结果），需要改公式请切 TextEdit；② 独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 保持只读且仍无提示（后续可在拒绝时给可见反馈）；③ 只拦截键盘 Backspace / Delete 与 `beforeinput` 删除，`document.execCommand('delete')` 这类非用户路径不在保护范围内；④ 宿主回声跳过只以「页面当前 source 与推送的 md 完全相同」为条件——外部改成不同内容时仍会重渲染，dirty 保护仍由面板负责。
+
 ### 修复（unit-tests 的 llbuild 改为按内容比对：缓存恢复后主 target 不再全量重编，Issue #156，2026-12-06）
 
 - **为什么改**：PR #158 还原源文件 mtime 之后，第三轮实测（run2b 47545547501）依赖包确实增量了，但主 target `cmux` 仍有 5,451 个编译任务全量重编、和冷构建一模一样（SwiftCompile 7,709 行 vs 冷 12,838 行，构建 75.4 分钟）。根因不在源文件 mtime，而在 llbuild 的文件比对模式：它默认按 mtime 判断输入是否变化，而跨 runner 恢复的缓存产物与本次 checkout 的源文件之间，mtime 本来就不可重现。

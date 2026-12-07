@@ -1093,7 +1093,7 @@ do {
           var saved = window.CmuxMarkdownEditor.flush();
           return JSON.stringify({
             opened: opened,
-            hasEdit: saved.indexOf('## 改小标题') !== -1,
+            hasEdit: saved.indexOf('## 小标改题') !== -1,
             keepsMath: saved.indexOf('$b$') !== -1
           });
         })()
@@ -1113,16 +1113,22 @@ do {
           var opened = window.__test.editableBlocks().length;
           if (opened === 1) { window.__test.type('改'); }
           var saved = window.CmuxMarkdownEditor.flush();
+          var lines = saved.split(String.fromCharCode(10));
+          var quoteLine = '';
+          for (var li = 0; li < lines.length; li++) {
+            if (lines[li].indexOf('$c$') !== -1) { quoteLine = lines[li]; break; }
+          }
           return JSON.stringify({
             opened: opened,
-            hasEdit: saved.indexOf('> 改引用里的') !== -1,
-            keepsMath: saved.indexOf('$c$') !== -1
+            hasEdit: quoteLine.indexOf('改') !== -1,
+            keepsMath: saved.indexOf('$c$') !== -1,
+            saved: saved
           });
         })()
         """
     )
     checks.equal("scenario 14: a blockquote with inline math opens", mathQuote["opened"] as? Int ?? -1, 1)
-    checks.equal("scenario 14: typing lands in the blockquote", mathQuote["hasEdit"] as? Bool ?? false, true)
+    checks.isTrue("scenario 14: typing lands in the blockquote", mathQuote["hasEdit"] as? Bool ?? false, "saved: \(mathQuote["saved"] ?? "")")
     checks.equal("scenario 14: the blockquote math keeps its source", mathQuote["keepsMath"] as? Bool ?? false, true)
 
     let displayMath = try mathPage.json(

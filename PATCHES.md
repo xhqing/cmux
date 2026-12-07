@@ -217,6 +217,8 @@ VS Code 的 Markdown Editor 由一个 npm 包 `@vscode/markdown-editor`（MIT，
 
 **就地编辑浮层改用文档底色（后续修订）**：浮层同样在 `#content` 外面，原来 `background: var(--bgColor-default, #ffffff)` 与 `border: var(--borderColor-accent, …)` 全部落在浅色兜底，深色文档上就是个白底、浅蓝描边的输入框。`MarkdownWebTheme` 新增 `surface`（面板不透明底色）并以 `--cmux-panel-surface` 注入根节点（`--bgColor-default` 是 `transparent`，遮不住正文），浮层背景改用它、描边改用与滑钮同一套 `--borderColor-default`；正文 / 提示颜色由新增的 `inheritContentPalette()` 从 `#content` 抄 `--fgColor-default` / `--fgColor-muted`，不再落到浅色兜底。
 
+**行内公式块可编辑（后续修订，2026-12-07，Issue #162）**：KaTeX 渲染时 `el.innerHTML = …` 把隐藏的 `.cmux-source` 覆盖掉，`canEditBlock` 又把 `.cmux-math` 整类拒绝，于是数学笔记几乎整篇块点不开（实测一篇 125 块的文档只有 42 块可编辑）。现在 `renderKaTeXBlocks` 渲染后把 `.cmux-source` 挂回；编辑器把行内公式当 `contenteditable=false` 原子岛——块里的普通文字照常编辑，公式本身不进光标，提交时按 `.cmux-source` 的原始 TeX 写回；独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 仍只读；Backspace / Delete 与 `beforeinput` 会阻止删除公式岛；宿主回声与页面当前 source 相同时跳过整篇重渲染，保住刚点开的下一块。
+
 ### 保留的行为（没被削弱）
 
 - **只读渲染路径完全没动**：`preview` 仍然走原来的整篇 `marked.parse` + sanitizer，Mermaid / Vega / KaTeX 照旧；就地编辑层只在 `.editor` 模式安装，切回去就卸载。

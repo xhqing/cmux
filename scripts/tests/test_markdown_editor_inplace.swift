@@ -1011,6 +1011,169 @@ do {
         reopened["editableCount"] as? Int ?? -1,
         1
     )
+    // MARK: Scenario 14 — inline math is an atomic island while the prose edits
+
+    let mathDocument = """
+    # 标题
+
+    这段文字里的公式 $x^2 + y^2 = z^2$ 必须原样保留。
+
+    - 列表项 $a$ 也要保留
+
+    ## 小标题 $b$ 后面
+
+    > 引用里的 $c$ 也不能丢
+
+    $$
+    E = mc^2
+    $$
+
+    尾段。
+    """
+
+    let mathPage = try Page()
+    try mathPage.installEditor(locked: false)
+    try mathPage.render(mathDocument)
+    _ = try mathPage.waitFor("document.querySelectorAll('#content .cmux-math-inline[data-rendered]').length === 3")
+    _ = try mathPage.waitFor("document.querySelectorAll('#content .cmux-math-display[data-rendered]').length === 1")
+
+    let mathParagraph = try mathPage.json(
+        """
+        (function() {
+          var block = window.__test.elementWithText('#content p', '这段文字里的公式');
+          if (!block) { return JSON.stringify({ opened: -1, reason: 'block missing' }); }
+          var point = window.__test.pointForChar(block, 3);
+          if (point) { window.__test.clickAt(point.x, point.y); }
+          var opened = window.__test.editableBlocks().length;
+          if (opened === 1) { window.__test.type('新增'); }
+          var saved = window.CmuxMarkdownEditor.flush();
+          return JSON.stringify({
+            opened: opened,
+            hasEdit: saved.indexOf('新增') !== -1,
+            keepsInlineMath: saved.indexOf('$x^2 + y^2 = z^2$') !== -1
+          });
+        })()
+        """
+    )
+    checks.equal("scenario 14: a paragraph with inline math opens", mathParagraph["opened"] as? Int ?? -1, 1)
+    checks.equal("scenario 14: typing lands in that paragraph", mathParagraph["hasEdit"] as? Bool ?? false, true)
+    checks.isTrue("scenario 14: the inline math keeps its exact source", mathParagraph["keepsInlineMath"] as? Bool ?? false)
+
+    let mathList = try mathPage.json(
+        """
+        (function() {
+          var block = window.__test.elementWithText('#content li', '列表项');
+          if (!block) { return JSON.stringify({ opened: -1, reason: 'block missing' }); }
+          var point = window.__test.pointForChar(block, 2);
+          if (point) { window.__test.clickAt(point.x, point.y); }
+          var opened = window.__test.editableBlocks().length;
+          if (opened === 1) { window.__test.type('改'); }
+          var saved = window.CmuxMarkdownEditor.flush();
+          return JSON.stringify({
+            opened: opened,
+            hasEdit: saved.indexOf('改') !== -1,
+            keepsMath: saved.indexOf('$a$') !== -1
+          });
+        })()
+        """
+    )
+    checks.equal("scenario 14: a list with inline math opens", mathList["opened"] as? Int ?? -1, 1)
+    checks.equal("scenario 14: typing lands in the list", mathList["hasEdit"] as? Bool ?? false, true)
+    checks.equal("scenario 14: the list math keeps its source", mathList["keepsMath"] as? Bool ?? false, true)
+
+    let mathHeading = try mathPage.json(
+        """
+        (function() {
+          var block = window.__test.elementWithText('#content h2', '小标题');
+          if (!block) { return JSON.stringify({ opened: -1, reason: 'block missing' }); }
+          var point = window.__test.pointForChar(block, 2);
+          if (point) { window.__test.clickAt(point.x, point.y); }
+          var opened = window.__test.editableBlocks().length;
+          if (opened === 1) { window.__test.type('改'); }
+          var saved = window.CmuxMarkdownEditor.flush();
+          return JSON.stringify({
+            opened: opened,
+            hasEdit: saved.indexOf('## 改小标题') !== -1,
+            keepsMath: saved.indexOf('$b$') !== -1
+          });
+        })()
+        """
+    )
+    checks.equal("scenario 14: a heading with inline math opens", mathHeading["opened"] as? Int ?? -1, 1)
+    checks.equal("scenario 14: typing lands in the heading", mathHeading["hasEdit"] as? Bool ?? false, true)
+    checks.equal("scenario 14: the heading math keeps its source", mathHeading["keepsMath"] as? Bool ?? false, true)
+
+    let mathQuote = try mathPage.json(
+        """
+        (function() {
+          var block = window.__test.elementWithText('#content blockquote', '引用里的');
+          if (!block) { return JSON.stringify({ opened: -1, reason: 'block missing' }); }
+          var point = window.__test.pointForChar(block, 2);
+          if (point) { window.__test.clickAt(point.x, point.y); }
+          var opened = window.__test.editableBlocks().length;
+          if (opened === 1) { window.__test.type('改'); }
+          var saved = window.CmuxMarkdownEditor.flush();
+          return JSON.stringify({
+            opened: opened,
+            hasEdit: saved.indexOf('> 改引用里的') !== -1,
+            keepsMath: saved.indexOf('$c$') !== -1
+          });
+        })()
+        """
+    )
+    checks.equal("scenario 14: a blockquote with inline math opens", mathQuote["opened"] as? Int ?? -1, 1)
+    checks.equal("scenario 14: typing lands in the blockquote", mathQuote["hasEdit"] as? Bool ?? false, true)
+    checks.equal("scenario 14: the blockquote math keeps its source", mathQuote["keepsMath"] as? Bool ?? false, true)
+
+    let displayMath = try mathPage.json(
+        """
+        (function() {
+          var block = document.querySelector('#content .cmux-math-display');
+          if (!block) { return JSON.stringify({ editable: -1, reason: 'display math missing' }); }
+          var rect = block.getBoundingClientRect();
+          window.__test.clickAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return JSON.stringify({ editable: window.__test.editableBlocks().length });
+        })()
+        """
+    )
+    checks.equal("scenario 14: a standalone display math block stays read-only", displayMath["editable"] as? Int ?? -1, 0)
+
+    // MARK: Scenario 15 — a host echo of the committed document keeps the next open block
+
+    let echoPage = try Page()
+    try echoPage.installEditor(locked: false)
+    try echoPage.render("第一段 $a$ 内容。\n\n第二段 $b$ 内容。\n\n尾段。\n")
+    _ = try echoPage.waitFor("document.querySelectorAll('#content .cmux-math-inline[data-rendered]').length === 2")
+
+    let mathEcho = try echoPage.json(
+        """
+        (function() {
+          var first = window.__test.elementWithText('#content p', '第一段');
+          var second = window.__test.elementWithText('#content p', '第二段');
+          if (!first || !second) { return JSON.stringify({ echoed: false, activeAfterEcho: -1 }); }
+          var p1 = window.__test.pointForChar(first, 2);
+          window.__test.clickAt(p1.x, p1.y);
+          window.__test.type('X');
+          var p2 = window.__test.pointForChar(second, 2);
+          window.__test.clickAt(p2.x, p2.y);
+          var posts = window.__testPosts || [];
+          var change = null;
+          for (var i = posts.length - 1; i >= 0; i--) {
+            if (posts[i].type === 'change') { change = posts[i].text; break; }
+          }
+          if (change) { window.__cmuxRenderMarkdown(change); }
+          var active = document.querySelectorAll('.cmux-block-editing');
+          return JSON.stringify({
+            echoed: !!change,
+            activeAfterEcho: active.length,
+            activeText: active.length ? (active[0].textContent || '').slice(0, 12) : null
+          });
+        })()
+        """
+    )
+    checks.equal("scenario 15: the page posts the committed document", mathEcho["echoed"] as? Bool ?? false, true)
+    checks.equal("scenario 15: a host echo keeps the open block", mathEcho["activeAfterEcho"] as? Int ?? -1, 1)
+
 } catch {
     print("❌ harness error: \(error)")
     exit(1)

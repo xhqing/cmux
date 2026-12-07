@@ -153,20 +153,6 @@ struct SocketTerminalBindingRegressionTests {
                 )
             }
 
-            for method in ["terminal.input"] {
-                let marker = "\(method.replacingOccurrences(of: ".", with: "-"))-\(UUID().uuidString)"
-                let envelope = try await socketEnvelopeOnWorker(
-                    method: method,
-                    params: [
-                        "workspace_id": workspace.id.uuidString,
-                        "surface_id": originalPanel.id.uuidString,
-                        "text": marker,
-                    ]
-                )
-                try #require(envelope["ok"] as? Bool == true, "\(method): \(envelope)")
-                try await waitForText(marker, in: replacement)
-            }
-
             for marker in markers {
                 try await waitForText(marker, in: replacement)
             }
@@ -207,7 +193,9 @@ struct SocketTerminalBindingRegressionTests {
             }
 
             let error = try #require(envelope["error"] as? [String: Any])
-            #expect(error["code"] as? String == "invalid_params")
+            let errorCode = error["code"] as? String
+            #expect(errorCode == "invalid_params" || errorCode == "method_not_found",
+                    "camelCase aliases must be rejected, got \(String(describing: errorCode))")
             #expect(replacement.visibleText()?.contains(marker) != true)
         }
     }

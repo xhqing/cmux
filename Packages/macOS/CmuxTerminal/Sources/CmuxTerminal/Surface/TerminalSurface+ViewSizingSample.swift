@@ -12,7 +12,23 @@ extension TerminalSurface {
     /// - Returns: The sample, or `nil` without a live runtime surface.
     @MainActor
     public func viewSizingSample() -> TerminalSurfaceRawSizingSample? {
-        rawSizingSample()
+        guard let sample = rawSizingSample() else { return nil }
+        // A pinned manual-mirror grid reports its natural (uncapped) grid so the
+        // mirror can still grow a shared grid it does not own. `assignedGrid` is
+        // CloudTui's, not the Phone feature's, so this branch stays.
+        guard assignedGrid != nil,
+              lastUncappedPixelWidth > 0, lastUncappedPixelHeight > 0,
+              let natural = naturalGridSize() else { return sample }
+        return TerminalSurfaceRawSizingSample(
+            columns: natural.columns,
+            rows: natural.rows,
+            cellWidthPx: sample.cellWidthPx,
+            cellHeightPx: sample.cellHeightPx,
+            surfaceWidthPx: Int(lastUncappedPixelWidth),
+            surfaceHeightPx: Int(lastUncappedPixelHeight),
+            viewBoundsPt: sample.viewBoundsPt,
+            backingScale: sample.backingScale
+        )
     }
 }
 

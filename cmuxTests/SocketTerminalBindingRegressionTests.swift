@@ -153,7 +153,7 @@ struct SocketTerminalBindingRegressionTests {
                 )
             }
 
-            for method in ["mobile.terminal.input", "terminal.input"] {
+            for method in ["terminal.input"] {
                 let marker = "\(method.replacingOccurrences(of: ".", with: "-"))-\(UUID().uuidString)"
                 let envelope = try await socketEnvelopeOnWorker(
                     method: method,

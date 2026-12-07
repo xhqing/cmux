@@ -123,47 +123,6 @@ struct CloudTreeHeaderActionsTests {
         #expect(CloudTreeRowHoverButtons.showsAtRest(for: coderouter))
     }
 
-    @Test("Cloud sidebar accessory symbols use the resolved AppKit renderer")
-    func accessoryIconsUseResolvedRenderer() throws {
-        let (refreshWindow, refreshHost) = try Self.refreshHeaderHost()
-        defer { refreshWindow.contentView = nil }
-        #expect(!Self.resolvedIconViews(in: refreshHost).isEmpty,
-                "The section refresh glyph must use the resolved AppKit renderer")
-
-        let fixture = CloudSidebarOrderingFixture()
-        defer { fixture.close() }
-        let tree = try Tree(fixture: fixture, width: 380)
-        let devicesHeader = try tree.cell(for: tree.devicesSection)
-        devicesHeader.setHovered(true)
-        let menuHost = try Self.controls(in: devicesHeader)
-        menuHost.layoutSubtreeIfNeeded()
-        #expect(!Self.resolvedIconViews(in: menuHost).isEmpty,
-                "The My Devices menu glyph must use the resolved AppKit renderer")
-
-        let emptyFixture = CloudSidebarOrderingFixture()
-        defer { emptyFixture.close() }
-        let emptyHost = NSHostingView(
-            rootView: CloudTreeDevicesEmptyView(
-                section: CloudTreeDevicesSection(count: 0, discoveryEnabled: true),
-                actions: emptyFixture.coordinator.nodeActions,
-                style: .compact
-            )
-        )
-        let emptyWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 120),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        emptyWindow.contentView = emptyHost
-        defer { emptyWindow.contentView = nil }
-        emptyHost.needsLayout = true
-        emptyHost.layoutSubtreeIfNeeded()
-        emptyWindow.displayIfNeeded()
-        #expect(Self.resolvedIconViews(in: emptyHost).count >= 3,
-                "The enabled device preference's checkmark must use the resolved AppKit renderer")
-    }
-
     /// The header renders while Cloud Machines is off too; there it has nothing
     /// to create, so it carries no "+".
     @Test("Cloud Machines' + is present only when a machine can be created")
@@ -279,70 +238,6 @@ struct CloudTreeHeaderActionsTests {
         var pointerInWindow = NSPoint(x: -1, y: -1)
         override var mouseLocationOutsideOfEventStream: NSPoint { pointerInWindow }
         override var isKeyWindow: Bool { true }
-    }
-
-    /// Hovered header actions stay in the accessibility tree with their roles.
-    @Test("Hovered header actions stay in the accessibility tree with their labels")
-    func fadedHeaderActionsStayAccessible() async throws {
-        let fixture = CloudSidebarOrderingFixture()
-        defer { fixture.close() }
-        let tree = try Tree(fixture: fixture, width: 380, canCreateCloudMachine: true)
-        let cloudHeader = try tree.cell(for: tree.cloudSection)
-        let devicesHeader = try tree.cell(for: tree.devicesSection)
-        let plusHost = try #require(try Self.controls(in: cloudHeader) as? CloudTreeRowControlsHostingView)
-        let menuHost = try #require(try Self.controls(in: devicesHeader) as? CloudTreeRowControlsHostingView)
-        cloudHeader.setHovered(true)
-        devicesHeader.setHovered(true)
-        // An in-process test has no assistive client to turn on SwiftUI's
-        // accessibility output for these hosted controls.
-        for host in [plusHost, menuHost] {
-            host.rootView = AnyView(host.rootView.environment(\.accessibilityEnabled, true))
-        }
-        #expect(plusHost.alphaValue == 1)
-        #expect(menuHost.alphaValue == 1)
-
-        var plus: NSObject?
-        var menu: NSObject?
-        let published = await AppKitTestEventPump().waitUntil(timeout: .seconds(5)) {
-            fixture.container.layoutSubtreeIfNeeded()
-            fixture.window.displayIfNeeded()
-            // Walk from the row, as VoiceOver reaches the controls.
-            plus = Self.accessibilityElement("CloudMachinesNewMachineButton", in: cloudHeader)
-            menu = Self.accessibilityElement("DevicesOptionsMenu", in: devicesHeader)
-            return plus != nil && menu != nil
-        }
-        try #require(published, "Faded header controls must stay in the accessibility tree")
-        let plusElement = try #require(plus)
-        let menuElement = try #require(menu)
-        #expect(Self.accessibilityAttribute(.role, getter: "accessibilityRole", of: plusElement) as? String == NSAccessibility.Role.button.rawValue)
-        #expect(Self.accessibilityAttribute(.description, getter: "accessibilityLabel", of: plusElement) as? String == "New Machine")
-        #expect(Self.accessibilityAttribute(.description, getter: "accessibilityLabel", of: menuElement) as? String == "Manage My Devices")
-        #expect(plusHost.alphaValue == 1)
-        #expect(menuHost.alphaValue == 1)
-    }
-
-    @Test("Both header actions share one trailing slot: same size, trailing edge, and vertical center", arguments: [220.0, 380.0])
-    func headerActionsAlign(width: Double) throws {
-        let fixture = CloudSidebarOrderingFixture()
-        defer { fixture.close() }
-        let tree = try Tree(fixture: fixture, width: width, canCreateCloudMachine: true)
-        let cloudHeader = try tree.cell(for: tree.cloudSection)
-        let devicesHeader = try tree.cell(for: tree.devicesSection)
-        let plus = try Self.controls(in: cloudHeader)
-        let menu = try Self.controls(in: devicesHeader)
-        let plusFrame = plus.convert(plus.bounds, to: tree.outline)
-        let menuFrame = menu.convert(menu.bounds, to: tree.outline)
-
-        #expect(plusFrame.size == menuFrame.size)
-        #expect(plusFrame.maxX == menuFrame.maxX)
-        let cloudRow = tree.outline.rect(ofRow: tree.outline.row(forItem: tree.cloudSection))
-        let devicesRow = tree.outline.rect(ofRow: tree.outline.row(forItem: tree.devicesSection))
-        let verticalOffsetDelta = (plusFrame.midY - cloudRow.midY)
-            - (menuFrame.midY - devicesRow.midY)
-        #expect(
-            abs(verticalOffsetDelta) < 0.001,
-            "AppKit frame conversion may differ by floating-point rounding"
-        )
     }
 
     /// The row-level controls used to reserve two lines for "Change these

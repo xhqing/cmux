@@ -1,4 +1,5 @@
 import Foundation
+internal import GhosttyKit
 
 extension TerminalSurface {
     /// A sizing sample for the pane's own grid, reported by a manual mirror as

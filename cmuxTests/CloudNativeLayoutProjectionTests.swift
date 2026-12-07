@@ -18,8 +18,6 @@ import Testing
 @MainActor
 @Suite("Native Cloud layout projection preserves panels and focus")
 struct CloudNativeLayoutProjectionTests {
-    @Test("Sidebar closes match UUID case and reject missing targets or mismatched receipts",
-          arguments: [true, false], [true, false])
     private func settled(_ condition: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }

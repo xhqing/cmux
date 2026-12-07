@@ -52,15 +52,6 @@ struct CloudNativeLayoutProjectionTests {
         #expect(closes == (present ? 1 : 0))
     }
 
-    @Test("Closing a mirrored Mac terminal updates its owner, while teardown only detaches",
-          arguments: [SurfaceProjectionEndReason.paneClosed, .workspaceTeardown, .replaced], [false, true])
-    @Test("An unbound device reservation keeps its pane while its workspace keeps syncing, pending or failed",
-          arguments: [false, true])
-    @Test(
-        "A device link routes each subscribed resize topic to its surface's mirror",
-        .timeLimit(.minutes(1)),
-        arguments: ["terminal.updated", "device.terminal.grid"]
-    )
     private func settled(_ condition: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }

@@ -297,8 +297,6 @@ struct CloudWorkspaceCreationRevealTests {
         )
     }
 
-    @Test("Device ⌘N reveals the workspace it selects, unless the user navigated first",
-          arguments: ["stay", "away", "awayAndBack"])
     /// The Cloud tree reads its reveal inside SwiftUI's `updateNSView`, so each
     /// step of a create must invalidate that read.
     @Test("Beginning, completing and withdrawing a reveal each invalidate the tree's read")

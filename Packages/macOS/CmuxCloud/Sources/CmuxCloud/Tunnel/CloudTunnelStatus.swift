@@ -1,4 +1,3 @@
-import CmuxCloudBannerCore
 import Foundation
 
 public struct CloudTunnelStatus: Sendable, Equatable {

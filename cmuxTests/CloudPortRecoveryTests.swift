@@ -1,5 +1,5 @@
 import CmuxCloud
-import CmuxCloudBannerCore
+import CmuxCloud
 import CmuxCloudTui
 import CmuxCore
 import CmuxSurfaceCatalogModel

@@ -82,14 +82,11 @@ final class RightSidebarCommandPaletteTests: XCTestCase {
                 XCTAssertTrue(contribution.enablement(context))
             }
 
-            // Files/Find/Vault, the graduated Dock, and the Cloud tab are
-            // discoverable before the local activation marker is set.
-            let machinesAvailable = RightSidebarMode.machines.isAvailable()
-            XCTAssertTrue(machinesAvailable)
-            XCTAssertEqual(contributions.count, 5)
+            // Files/Find/Vault and the graduated Dock are discoverable before
+            // the local activation marker is set.
+            XCTAssertEqual(contributions.count, 4)
             XCTAssertNil(contributionsByID[ContentView.commandPaletteRightSidebarModeCommandID(.feed)])
             XCTAssertNotNil(contributionsByID[ContentView.commandPaletteRightSidebarModeCommandID(.dock)])
-            XCTAssertNotNil(contributionsByID[ContentView.commandPaletteRightSidebarModeCommandID(.machines)])
         }
     }
 

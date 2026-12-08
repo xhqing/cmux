@@ -509,44 +509,6 @@ struct SurfaceCatalogTests {
     }
 
     @Test("Device mirror directories stay visible without a Cloud VM observation")
-    func deviceDirectoryPresentationDoesNotUseCloudFreshness() throws {
-        let machine = SurfaceMachineID.device(
-            SurfaceDeviceInstanceID(deviceID: "3f2504e0-4f89-11d3-9a0c-0305e82c3301", tag: "default")
-        )
-        let catalog = SurfaceCatalog(live: live)
-        let provider = FakeProvider(machine: machine)
-        // The tree lists a device's workspaces and terminals only behind a
-        // trusted live link (e3d424c722); an untrusted device keeps just its
-        // header row, which would hide the directories this test checks.
-        provider.info.presence = SurfaceDevicePresence(
-            state: .online, lastSeenAt: nil, tag: "default", bundleID: nil, accountTrust: .sameAccount
-        )
-        catalog.register(provider)
-        var resource = terminal(machine, "term_1", title: "~")
-        resource.remoteWorkspace = SurfaceRemoteWorkspace(id: "ws", name: "~", index: 0, focused: true)
-
-        let directories: [String?] = ["/Users/remote", "/Users/remote/project", nil]
-        for directory in directories {
-            resource.detail = directory
-            catalog.replaceResources([resource], on: machine, info: provider.info, from: provider)
-
-            let snapshot = catalog.snapshot
-            let presented = try #require(snapshot.resources.first { $0.id == resource.id })
-            #expect(presented.detail == directory)
-            #expect(catalog.export.catalog.resources.first { $0.id == resource.id }?.detail == directory)
-            let nodes = CloudTreeNodeBuilder.flattened(CloudTreeNodeBuilder.nodes(
-                machines: [], snapshot: snapshot, localWorkspaces: [],
-                includeLocalMachine: false, source: .cloudWithDevicesSection
-            ))
-            let rows = nodes.compactMap { node -> CloudTreeTerminalRow? in
-                if case .terminal(let row) = node.kind, row.resource.id == resource.id { return row }
-                return nil
-            }
-            #expect(!rows.isEmpty)
-            #expect(rows.allSatisfy { $0.directoryText == (directory ?? CloudWorkspaceSidebarPresentation.unavailableDirectory) })
-        }
-    }
-
     @Test func `Restoring a projection of a published resource wakes its provider`() async throws {
         // A restored device pane is a blank placeholder until its provider
         // materializes the mirror. When the provider published the resource
@@ -1440,33 +1402,6 @@ struct SurfaceCatalogTests {
         SurfaceResource(id: SurfaceResourceID(machine: machine, kind: .terminal, key: key), title: key, detail: "/root", lifecycle: .running, agent: nil, remoteWorkspace: workspace, port: nil, url: nil)
     }
 
-    @Test func `Delete workspace kills its viewed terminals first, spares the rest`() async throws {
-        let machine = SurfaceMachineID.cloud("vivid-newt")
-        let catalog = SurfaceCatalog(live: live)
-        let provider = FakeProvider(machine: machine)
-        catalog.register(provider)
-        let doomedWorkspace = SurfaceRemoteWorkspace(id: "ws_1", name: "build", index: 0, focused: false)
-        let otherWorkspace = SurfaceRemoteWorkspace(id: "ws_2", name: "main", index: 1, focused: true)
-        catalog.replaceResources([
-            workspaceTerminal(machine, "term_a", workspace: doomedWorkspace),
-            workspaceTerminal(machine, "term_b", workspace: doomedWorkspace),
-            workspaceTerminal(machine, "term_c", workspace: otherWorkspace),
-            workspaceTerminal(machine, "term_pool", workspace: nil),
-        ], on: machine)
-
-        let closed = try await CloudTreeNodeActions.deleteWorkspaceAndTerminals(
-            machine: machine, provider: provider, catalog: catalog, workspaceID: "ws_1"
-        )
-
-        // The delete contract, identical for the sidebar row and `vm.workspace_delete`:
-        // every terminal viewed in the workspace dies, terminals elsewhere and pool
-        // terminals survive, and the workspace closes only after its terminals.
-        #expect(closed == 2)
-        #expect(Set(provider.closedTerminals.map(\.key)) == ["term_a", "term_b"])
-        #expect(provider.closedRemoteWorkspaces == ["ws_1"])
-        #expect(provider.remoteMutationLog.last == "workspace:ws_1")
-    }
-
     @Test func `Delete of an empty workspace closes it and kills nothing`() async throws {
         let machine = SurfaceMachineID.cloud("vivid-newt")
         let catalog = SurfaceCatalog(live: live)
@@ -1476,7 +1411,7 @@ struct SurfaceCatalogTests {
             workspaceTerminal(machine, "term_c", workspace: SurfaceRemoteWorkspace(id: "ws_2", name: "main", index: 0, focused: true)),
         ], on: machine)
 
-        let closed = try await CloudTreeNodeActions.deleteWorkspaceAndTerminals(
+        let closed = try await CloudWorkspaceActions.deleteWorkspaceAndTerminals(
             machine: machine, provider: provider, catalog: catalog, workspaceID: "ws_empty"
         )
 

@@ -1,5 +1,4 @@
 import Foundation
-import CmuxCloudMachines
 
 extension CloudMachineResourcePresentation {
     /// Maps the app's immutable machine snapshot to the package's resource presentation.

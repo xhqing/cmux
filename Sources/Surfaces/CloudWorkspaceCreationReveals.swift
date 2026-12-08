@@ -12,7 +12,7 @@ struct CloudWorkspaceCreationReveal: Equatable {
     /// The Cloud tree row, known once the daemon's receipt names the workspace.
     var nodeID: String? {
         guard let machine, let remoteWorkspaceID else { return nil }
-        return CloudTreeNodeBuilder.nodeID(workspace: remoteWorkspaceID, machine: machine)
+        return "machine:\(machine.rawValue)/ws/\(remoteWorkspaceID)"
     }
 }
 

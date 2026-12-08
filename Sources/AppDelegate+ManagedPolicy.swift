@@ -47,9 +47,6 @@ extension AppDelegate {
     /// persisted; only controllers, retries, and transport tasks are stopped.
     func applyCloudFeatureFlag(enabled: Bool) {
         if !enabled {
-            MachineCreateCoordinator.shared.cancelAllForAuthTransition(cleanupCreatedMachines: false)
-            CloudVMActionLauncher.shared.cancelAllForAuthTransition()
-            cloudWorkspaceOperationController?.cancelAll()
             let detail = String(
                 localized: "cloud.feature.disabled",
                 defaultValue: "Cloud Machines are temporarily unavailable."

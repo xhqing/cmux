@@ -1,4 +1,3 @@
-import CmuxCloud
 import AppKit
 import Foundation
 
@@ -15,10 +14,6 @@ extension RightSidebarMode {
             return .feed
         case "dock":
             return .dock
-        case "cloud", "machines", "vms":
-            return .machines
-        case "devices", "device", "macs":
-            return .machines
         case "custom", "custom-sidebar":
             return .customSidebar
         default:
@@ -28,9 +23,7 @@ extension RightSidebarMode {
 
     static func availableModes(defaults: UserDefaults = .standard) -> [RightSidebarMode] {
         var modes = availableModes(
-            feedEnabled: RightSidebarBetaFeatureSettings.isFeedEnabled(defaults: defaults),
-            machinesEnabled: CloudMachinesFeature.offMainIsAvailable(),
-            devicesEnabled: false
+            feedEnabled: RightSidebarBetaFeatureSettings.isFeedEnabled(defaults: defaults)
         )
         if CmuxExtensionSidebarSelection.customSidebarsEnabled(defaults: defaults),
            FileExplorerState.persistedCustomSidebarName(defaults: defaults) != nil {
@@ -40,16 +33,10 @@ extension RightSidebarMode {
     }
 
     static func availableModes(
-        feedEnabled: Bool,
-        machinesEnabled: Bool,
-        devicesEnabled: Bool = false
+        feedEnabled: Bool
     ) -> [RightSidebarMode] {
         allCases.filter {
-            $0.isAvailable(
-                feedEnabled: feedEnabled,
-                machinesEnabled: machinesEnabled,
-                devicesEnabled: devicesEnabled
-            )
+            $0.isAvailable(feedEnabled: feedEnabled)
         }
     }
 
@@ -59,9 +46,7 @@ extension RightSidebarMode {
                 && FileExplorerState.persistedCustomSidebarName(defaults: defaults) != nil
         }
         return isAvailable(
-            feedEnabled: RightSidebarBetaFeatureSettings.isFeedEnabled(defaults: defaults),
-            machinesEnabled: CloudMachinesFeature.offMainIsAvailable(),
-            devicesEnabled: false
+            feedEnabled: RightSidebarBetaFeatureSettings.isFeedEnabled(defaults: defaults)
         )
     }
 
@@ -92,9 +77,7 @@ extension RightSidebarMode {
     }
 
     func isAvailable(
-        feedEnabled: Bool,
-        machinesEnabled: Bool,
-        devicesEnabled: Bool = false
+        feedEnabled: Bool
     ) -> Bool {
         switch self {
         case .files, .find, .sessions:
@@ -103,8 +86,6 @@ extension RightSidebarMode {
             return feedEnabled
         case .dock:
             return true
-        case .machines:
-            return machinesEnabled
         case .customSidebar:
             // Available once the custom-sidebars beta is on AND a right-side
             // sidebar has been picked (right_sidebar set custom <name>); the

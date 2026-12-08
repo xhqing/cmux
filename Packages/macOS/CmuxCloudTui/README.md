@@ -1,6 +1,6 @@
 # CmuxCloudTui
 
-The cmux-tui client transport for cloud terminals: request and argv builders for the daemon, the manual-IO socket (framing, decoding, input routing, resize coalescing), the manual-mirror deadlines and watchdog, the remote color document, and the on-disk client paths. No app imports; depends on `CmuxSurfaceCatalogModel` (cursor and projection targets), `CmuxTerminal` (raw sizing samples and manual input), `CmuxCloudImagePaste` and `CmuxFoundation`.
+The cmux-tui client transport for cloud terminals: request and argv builders for the daemon, the manual-IO socket (framing, decoding, input routing, resize coalescing), the manual-mirror deadlines and watchdog, the remote color document, and the on-disk client paths. No app imports; depends on `CmuxSurfaceCatalogModel` (cursor and projection targets), `CmuxTerminal` (raw sizing samples and manual input) and `CmuxFoundation`.
 
 ```swift
 import CmuxCloudTui

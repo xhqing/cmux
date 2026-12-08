@@ -1,5 +1,4 @@
 import AppKit
-import CmuxCloudMachines
 import CmuxFoundation
 import SwiftUI
 

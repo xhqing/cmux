@@ -2045,31 +2045,6 @@ class TerminalController {
 #if DEBUG
         case "debug.sidebar.simulate_drag":
             return v2Result(id: request.id, v2DebugSidebarSimulateDrag(params: request.params))
-        case "debug.cloudtree.gallery":
-            // `{style?: id, show?: bool}`: optionally select a Cloud tree style
-            // preset, then (by default) present the side-by-side gallery window.
-            let requestedStyle = (request.params["style"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let requestedStyle, !requestedStyle.isEmpty, CloudTreeStyle.preset(id: requestedStyle) == nil {
-                return v2Error(
-                    id: request.id,
-                    code: "invalid_params",
-                    message: "unknown style '\(requestedStyle)'; expected one of \(CloudTreeStyle.presets.map(\.id).joined(separator: ", "))"
-                )
-            }
-            let show = Self.surfaceBool(request.params["show"]) ?? true
-            let selected: String = v2MainSync {
-                if let requestedStyle, let style = CloudTreeStyle.preset(id: requestedStyle) {
-                    CloudTreeStyleStore.current = style
-                }
-                if show {
-                    CloudTreeStyleGalleryWindowController.shared.show()
-                }
-                return CloudTreeStyleStore.current.id
-            }
-            return v2Ok(id: request.id, result: [
-                "styles": CloudTreeStyle.presets.map(\.id),
-                "selected": selected,
-            ])
         case "debug.window_hints":
             // Hint mode's labels while they show (`active`, what is typed, each label's target).
             let payload: [String: Any] = v2MainSync {
@@ -3326,20 +3301,6 @@ class TerminalController {
         case "agent.resolve_delivery_target": return v2Result(id: id, self.v2AgentResolveDeliveryTarget(params: params))
         case "agent.hibernation.session_end": return v2Result(id: id, self.v2AgentHibernationSessionEnd(params: params))
         #if DEBUG
-        case "debug.cloudtree.rows":
-            // The Cloud sidebar's rows from the same builder the sidebar uses, so
-            // dogfood can assert what is listed (duplicate rows were invisible to
-            // `cloud tree --json`, which reports catalog state, not rows).
-            let rows = CloudTreeNodeBuilder.flattened(SurfaceCatalog.shared.sidebarNodes()).map { node -> [String: Any] in
-                var row: [String: Any] = ["id": node.id, "kind": node.structureTag]
-                if case .display(let resource, _, _) = node.kind { row["resource"] = resource.id.rawValue; row["title"] = resource.title }
-                return row
-            }
-            return v2Ok(id: id, result: ["rows": rows])
-        case "debug.cloudtree.spacing":
-            // Explicit window presentation needs AppKit; the socket awaits the main-actor lane.
-            AppDelegate.shared?.debugWindowsCoordinator.cloudSidebarDebugLabController.show()
-            return v2Ok(id: id, result: ["window": "cmux.cloudSidebarDebugLab"])
         case "debug.notification.status":
             return v2Ok(id: id, result: notificationDebugStatus())
         case "debug.notification.mode":

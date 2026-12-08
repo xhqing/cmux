@@ -1,4 +1,4 @@
-import CmuxCloudResizeCore
+import CmuxCloud
 import Foundation
 
 // MARK: - `cmux vm <verb> --help`

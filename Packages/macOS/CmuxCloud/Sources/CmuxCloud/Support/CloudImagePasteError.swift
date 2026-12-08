@@ -1,4 +1,4 @@
-import CmuxCloudImagePaste
+import CmuxCloudTui
 import Foundation
 
 extension CloudImagePasteError {

@@ -119,7 +119,7 @@ final class CloudWorkspaceCreationCoordinator {
             guard entry.machine == machine, entry.host.isLive(entry.reservation) else { return }
             count += 1
         }
-        return CloudTreeNodeBuilder.predictedDefaultWorkspaceName(
+        return CloudWorkspaceNaming.predictedDefaultWorkspaceName(
             on: machine, snapshot: catalog.snapshot,
             pendingCreations: pendingOperations + pendingPreAdmissions
         ) ?? placeholder
@@ -260,8 +260,8 @@ final class CloudWorkspaceCreationCoordinator {
             operation.reservation = reservation
             let operationID = operation.id
             reservation.cancel = { [weak self] in self?.cancel(operationID, discardLocal: true) }
-            let generatedTitle = CloudTreeNodeActions.localWorkspaceTitle(
-                hostName: CloudTreeNodeActions.resolvedMachineName(operation.machine, snapshot: catalog.snapshot),
+            let generatedTitle = CloudWorkspaceNaming.localWorkspaceTitle(
+                hostName: CloudWorkspaceNaming.resolvedMachineName(operation.machine, snapshot: catalog.snapshot),
                 group: group
             )
             catalog.bindCloudWorkspace(
@@ -532,8 +532,8 @@ final class CloudWorkspaceCreationCoordinator {
         }
         if let reservation = operation.reservation,
            let host = operation.host {
-            let generatedTitle = CloudTreeNodeActions.localWorkspaceTitle(
-                hostName: CloudTreeNodeActions.resolvedMachineName(operation.machine, snapshot: catalog.snapshot),
+            let generatedTitle = CloudWorkspaceNaming.localWorkspaceTitle(
+                hostName: CloudWorkspaceNaming.resolvedMachineName(operation.machine, snapshot: catalog.snapshot),
                 group: SurfaceResourceGroup(title: receipt.workspace.name, resources: [])
             )
             host.updateReservation(reservation, receipt: receipt, generatedTitle: generatedTitle, catalog: catalog)

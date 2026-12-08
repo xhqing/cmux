@@ -8,13 +8,7 @@ struct CloudVMLoadingPanelView: View {
     var body: some View {
         TimelineView(.periodic(from: panel.startedAt, by: 1)) { context in
             let elapsedSeconds = max(0, Int(context.date.timeIntervalSince(panel.startedAt).rounded(.down)))
-            if let operation = MachineCreateCoordinator.shared.operations.first(where: { $0.request.reservedWorkspaceID == panel.workspaceId }) {
-                MachineCreateLoadingContent(
-                    operation: operation,
-                    actions: .bound(coordinator: .shared),
-                    elapsedSeconds: max(0, Int(context.date.timeIntervalSince(operation.startedAt).rounded(.down)))
-                )
-            } else if panel.isLoading {
+            if panel.isLoading {
                 // Base opens already reserve the destination workspace and the
                 // Machines panel owns the optimistic progress state. Keep this
                 // pane visually quiet until the real Cloud terminal adopts it;

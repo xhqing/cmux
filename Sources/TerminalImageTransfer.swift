@@ -1,5 +1,4 @@
 import Foundation
-import CmuxCloudImagePaste
 import CmuxTerminal
 import AppKit
 import CmuxRemoteSession
@@ -36,6 +35,7 @@ enum TerminalImageTransferPreparedContent: Codable, Equatable, Sendable {
 
 enum TerminalImageTransferExecutionError: Error {
     case cancelled
+    case unavailable
 }
 
 // The app-side conformer of the session coordinator's transfer-cancellation
@@ -307,7 +307,7 @@ enum TerminalImageTransferPlanner {
             // The native Cloud session owns both upload and remote paste. A
             // caller without that transport must fail instead of inserting a path.
             if let operation, !operation.finish() { return operation }
-            onFailure(CloudImagePasteError.unavailable)
+            onFailure(TerminalImageTransferExecutionError.unavailable)
             return operation
         case .insertText(let text):
             if let operation, !operation.finish() {

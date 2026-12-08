@@ -1,4 +1,3 @@
-import CmuxCloudResizeCore
 import CmuxSurfaceCatalogModel
 import Foundation
 

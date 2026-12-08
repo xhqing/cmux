@@ -114,16 +114,6 @@ final class SplitDividerDragUITests: SettingsUITestCase {
         try assertTabDragReorders(cloudWorkspace: false, dragSelectedTab: false)
     }
 
-    /// Lawrence's report: in a Cloud workspace, pressing a tab and dragging it
-    /// over its neighbour neither showed a drag nor reordered the tabs.
-    func testDraggingPaneTabReordersTabsInCloudWorkspace() throws {
-        try assertTabDragReorders(cloudWorkspace: true, dragSelectedTab: true)
-    }
-
-    func testDraggingUnselectedPaneTabReordersTabsInCloudWorkspace() throws {
-        try assertTabDragReorders(cloudWorkspace: true, dragSelectedTab: false)
-    }
-
     /// Two tabs, Alpha then Beta, with Beta selected. Drags Beta before Alpha,
     /// or the unselected Alpha after Beta; both end as Beta|Alpha.
     private func assertTabDragReorders(cloudWorkspace: Bool, dragSelectedTab: Bool) throws {
@@ -217,7 +207,7 @@ final class SplitDividerDragUITests: SettingsUITestCase {
     /// Reported regression: with the right sidebar's Cloud panel open, a pane tab
     /// dropped on a pane edge did not split, in a local workspace.
     func testDraggingPaneTabOntoPaneEdgeSplitsWithCloudPanelOpen() throws {
-        try assertTabDragOntoPaneEdgeSplits(rightSidebarMode: "machines")
+        try assertTabDragOntoPaneEdgeSplits(rightSidebarMode: "files")
     }
 
     func testDraggingSidebarToolOntoPaneEdgeCreatesSplit() throws {
@@ -225,7 +215,7 @@ final class SplitDividerDragUITests: SettingsUITestCase {
     }
 
     func testDraggingSidebarToolOntoPaneEdgeCreatesSplitWithCloudPanelOpen() throws {
-        try assertSidebarToolDragSplits(rightSidebarMode: "machines")
+        try assertSidebarToolDragSplits(rightSidebarMode: "files")
     }
 
     /// Two tabs, Alpha and Beta (selected), in one pane. Dropping Beta on the

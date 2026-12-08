@@ -1614,6 +1614,28 @@ final class TerminalNotificationStore: ObservableObject {
         )
         return false
     }
+    /// Both notification effect lanes use the same organization path. The Cloud
+    /// sidebar lane was removed with #166; the local workspace reorder stays,
+    /// so `app.reorderOnNotification` still raises local workspaces.
+    @MainActor
+    private func applySidebarOrdering(
+        for notification: TerminalNotification,
+        effects: TerminalNotificationPolicyEffects
+    ) {
+        guard effects.reorderWorkspace else { return }
+        switch UserDefaultsSettingsClient(defaults: .standard)
+            .value(for: SettingCatalog().app.reorderOnNotification) {
+        case .off:
+            return
+        case .notifications:
+            AppDelegate.shared?.tabManagerFor(tabId: notification.tabId)?
+                .moveTabToTopForNotification(notification.tabId)
+        case .agentActivity:
+            WorkspaceActivityReorderController.shared
+                .notificationRequestsReorder(workspaceId: notification.tabId)
+        }
+    }
+
     private func recordNotification(
         _ notification: TerminalNotification,
         isFocusedSurfaceArrival: Bool,

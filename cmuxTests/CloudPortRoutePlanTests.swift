@@ -1,4 +1,4 @@
-import CmuxCloudBannerCore
+import CmuxCloud
 import CmuxCloud
 import CmuxSurfaceCatalogModel
 import Foundation

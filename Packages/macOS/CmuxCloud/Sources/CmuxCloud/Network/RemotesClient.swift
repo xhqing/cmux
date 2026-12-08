@@ -1,5 +1,4 @@
 import CMUXMobileCore
-import CmuxMobileHost
 import CmuxAuthRuntime
 import CryptoKit
 import Foundation

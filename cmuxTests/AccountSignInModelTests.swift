@@ -151,7 +151,7 @@ struct AccountSignInModelTests {
     }
 
     @Test
-    func transientAccountAndPairingWorkspacesAreNotRestorable() throws {
+    func transientAccountWorkspacesAreNotRestorable() throws {
         let manager = TabManager()
         let accountWorkspace = try #require(manager.selectedWorkspace)
         let accountInitialPanelID = try #require(accountWorkspace.focusedPanelId)
@@ -165,16 +165,8 @@ struct AccountSignInModelTests {
         )
         _ = accountWorkspace.closePanel(accountInitialPanelID, force: true)
 
-        let pairingWorkspace = manager.addWorkspace(select: false, autoWelcomeIfNeeded: false)
-        let pairingInitialPanelID = try #require(pairingWorkspace.focusedPanelId)
-        let pairingPaneID = try #require(pairingWorkspace.paneId(forPanelId: pairingInitialPanelID))
-        _ = try #require(
-            pairingWorkspace.newMobilePairingSurface(inPane: pairingPaneID, focus: false)
-        )
-        _ = pairingWorkspace.closePanel(pairingInitialPanelID, force: true)
 
         #expect(!accountWorkspace.isRestorableInSessionSnapshot)
-        #expect(!pairingWorkspace.isRestorableInSessionSnapshot)
     }
 
     /// An embedded gate that never asked to sign in still mirrors Switch

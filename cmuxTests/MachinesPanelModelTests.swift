@@ -1554,7 +1554,6 @@ final class MachinesPanelVMStreamTests: XCTestCase {
         XCTAssertEqual(MachinesPanelViewModel.pollInterval, .seconds(45))
         XCTAssertEqual(MachinesPanelViewModel.streamingPollInterval, .seconds(300))
         XCTAssertFalse(model.isVMSyncConnected)
-        XCTAssertNil(model.vmSync, "no auth coordinator, no stream")
         model.stopVMSync()
         XCTAssertEqual(model.routinePollInterval, .seconds(45), "stopping an absent stream keeps the polling cadence")
     }

@@ -190,19 +190,6 @@ struct KernelPortProcessTableTests {
         #expect(parents.values == [123: 1, 456: 123])
     }
 
-    @Test("Terminal devices resolve through /dev")
-    func terminalDeviceLookupUsesDeviceDirectory() {
-        var nullInfo = stat()
-        let nullDevice: PortTerminalDeviceLookup = stat("/dev/null", &nullInfo) == 0
-            ? .device(UInt32(bitPattern: nullInfo.st_rdev))
-            : .unreadable
-
-        #expect(KernelPortProcessTable.resolveTerminalDevice(named: "null") == nullDevice)
-        #expect(KernelPortProcessTable.resolveTerminalDevice(named: "ttys-cmux-missing") == .absent)
-        // A directory under /dev is not a terminal.
-        #expect(KernelPortProcessTable.resolveTerminalDevice(named: "fd") == .absent)
-    }
-
     @Test("The live process table maps this process to its parent")
     func liveParentsIncludeThisProcess() async {
         let parents = await KernelPortProcessTable().parentsByPID()

@@ -223,13 +223,6 @@ struct PanelContentView: View {
                 CloudVMLoadingPanelView(panel: loadingPanel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        case .mobilePairing:
-            if panel is MobilePairingPanel {
-                MobilePairingPanelView(
-                    appearance: appearance,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
         case .accountSignIn:
             if let accountSignInPanel = panel as? AccountSignInPanel {
                 AccountSignInPanelView(
@@ -246,6 +239,12 @@ struct PanelContentView: View {
                     onRequestPanelFocus: onRequestPanelFocus
                 )
             }
+
+        case .mobilePairing:
+            // Phone pairing panel was removed (#160). Old session snapshots can
+            // still reference this panel type; show the unavailable placeholder
+            // instead of crashing the view tree.
+            TerminalPanelUnavailableView(appearance: appearance)
 
         }
     }

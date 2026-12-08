@@ -468,24 +468,6 @@ extension TerminalController {
             "browser.input_keyboard",
             "browser.input_touch",
         ]
-        if !Self.mobileTaskComposerFeatureEnabled {
-            let taskComposerMethods: Set<String> = [
-                "mobile.task.attachment.upload",
-                "mobile.task.models.list",
-            ]
-            methods.removeAll { taskComposerMethods.contains($0) }
-        }
-        // Discovery runs off-main; read the same flag snapshot as mobile host
-        // capabilities rather than crossing to the main-actor flag store.
-        if !CmuxFeatureFlags.offMainEffectiveValue(for: CmuxFeatureFlags.mobileWorkspaceChangesFlag) {
-            let workspaceChangesMethods: Set<String> = [
-                "mobile.workspace.changes.files",
-                "mobile.workspace.changes.file_diff",
-                "mobile.workspace.changes.file_stat",
-                "mobile.workspace.changes.file_fetch",
-            ]
-            methods.removeAll { workspaceChangesMethods.contains($0) }
-        }
         methods.append(contentsOf: ControlCommandExecutionPolicy.simulatorMethods)
 #if DEBUG
         methods.append(contentsOf: Self.v2DebugMethodNames)
@@ -496,7 +478,7 @@ extension TerminalController {
             "version": 2,
             "socket_path": socketServer.currentSocketPath,
             "access_mode": socketServer.accessMode.rawValue,
-            "capabilities": MobileHostService.mobileHostCapabilities,
+            "capabilities": [String: Any](),
             "methods": methods.sorted()
         ]
     }

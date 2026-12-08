@@ -486,7 +486,7 @@ final class CommandPaletteSearchEngineTests: XCTestCase {
             rank: 0,
             title: "Open Mobile Pairing",
             searchableTexts: ["Open Mobile Pairing", "Mobile"]
-                + ContentView.commandPaletteMobileConnectKeywords
+                + ["tailscale", "iroh", "mobile", "connect", "pair", "pairing", "device", "ios", "ipados", "iphone", "ipad", "phone", "tablet", "qr"]
         )
         // Dense, realistic decoy corpus so the assertion exercises ranking, not a
         // single-item list.

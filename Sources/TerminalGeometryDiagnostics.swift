@@ -7,7 +7,7 @@ import CmuxTerminal
 struct TerminalGeometryDiagnostics {
     let log: DiagnosticLog
 
-    init(log: DiagnosticLog = MobileHostDiagnostics.log) { self.log = log }
+    init(log: DiagnosticLog = AppDiagnostics.log) { self.log = log }
 
     func context(
         workspaceID: UUID?,

@@ -68,7 +68,8 @@ extension ContentView {
         case .cloudVMLoading:
             return ["cloud", "vm", "loading"]
         case .mobilePairing:
-            return ContentView.commandPaletteMobileConnectKeywords
+            return ["tailscale", "iroh", "mobile", "connect", "pair", "pairing", "device", "ios", "ipados", "iphone", "ipad", "phone", "tablet", "qr"]
+
         case .accountSignIn:
             return ["account", "auth", "profile", "sign in"]
         case .cloudVPNSetup:

@@ -226,22 +226,6 @@ struct ManagedCapabilityPolicyGateTests {
         ))
     }
 
-    @Test(arguments: [
-        ("mobile.task.attachment.upload", true),
-        ("mobile.workspace.changes.file_fetch", true),
-        ("mobile.terminal.paste_image", true),
-        ("terminal.paste_image", true),
-        ("mobile.terminal.artifact.fetch", true),
-        ("mobile.panel.artifact.thumbnail", true),
-        ("mobile.terminal.input", false),
-        ("mobile.workspace.changes.summary", false),
-        ("mobile.directory.list", false),
-        ("mobile.host.status", false),
-    ])
-    func phoneFileMovesAreClassifiedForTheFileTransferPolicy(method: String, transfersFiles: Bool) {
-        #expect(MobileHostService.methodTransfersFiles(method) == transfersFiles)
-    }
-
     @Test func closedHistoryPurgeRecognizesBothCloudTransports() {
         let local = Workspace()
         let localSnapshot = local.sessionSnapshot(includeScrollback: false)
@@ -446,110 +430,6 @@ struct ManagedCapabilityPolicyGateTests {
         }
     }
 
-    @Test(arguments: [
-        ManagedDevicePolicyKey.disableIrohNetworking,
-        ManagedDevicePolicyKey.disableRemoteControl
-    ])
-    func irohRuntimeStopsWhenACoveringPolicyIsForced(key: ManagedDevicePolicyKey) async {
-        let runtime = MobileHostIrxRuntime(managedDevicePolicy: policy(key, disabled: true), pairingEnabled: { true })
-        #expect(!runtime.isNetworkingAllowed)
-        runtime.setSettingsPhase(.active)
-        await runtime.applyManagedNetworkingPolicy()
-        #expect(runtime.settingsPhase == .idle)
-        #expect(runtime.controlService == nil)
-    }
-
-    @Test func irohRuntimeAllowsNetworkingWhenNoPolicyIsForced() {
-        let runtime = MobileHostIrxRuntime(
-            managedDevicePolicy: ManagedDevicePolicy(
-                releaseDomainDefaults: nil,
-                forcedObject: { _, _ in nil }
-            ), pairingEnabled: { true }
-        )
-        #expect(runtime.isNetworkingAllowed)
-    }
-
-    @Test("Mac discovery and incoming hosting capabilities stay independent of iOS pairing")
-    func macOnlyCapabilitiesAreIndependent() {
-        #expect(MobileHostIrxRuntime.macDeviceCapabilities(discoveryEnabled: false, incomingAccessEnabled: false).isEmpty)
-        #expect(MobileHostIrxRuntime.macDeviceCapabilities(discoveryEnabled: true, incomingAccessEnabled: false)
-            == ["cmux.mac-devices.v1"])
-        #expect(MobileHostIrxRuntime.macDeviceCapabilities(discoveryEnabled: false, incomingAccessEnabled: true)
-            == ["cmux.mac-host.v1"])
-        #expect(MobileHostIrxRuntime.macDeviceCapabilities(discoveryEnabled: true, incomingAccessEnabled: true)
-            == ["cmux.mac-devices.v1", "cmux.mac-host.v1"])
-    }
-
-    @Test("Mac-only hosting admits Mac peers while keeping iOS pairing disabled")
-    func macOnlyAdmissionIsPeerSpecific() {
-        #expect(MobileHostIrxRuntime.allowsInboundPeer(
-            isMac: true, pairingEnabled: false, incomingAccessEnabled: true
-        ))
-        #expect(!MobileHostIrxRuntime.allowsInboundPeer(
-            isMac: false, pairingEnabled: false, incomingAccessEnabled: true
-        ))
-        #expect(MobileHostIrxRuntime.allowsInboundPeer(
-            isMac: false, pairingEnabled: true, incomingAccessEnabled: false
-        ))
-        #expect(!MobileHostIrxRuntime.allowsInboundPeer(
-            isMac: true, pairingEnabled: true, incomingAccessEnabled: false
-        ))
-    }
-
-    /// `MobileHostService.stop()` and `syncToSettings()` both fire IRX policy
-    /// work from unstructured tasks. Interleaved stops and reconciles must
-    /// drain in order and leave one consistent state, never a lift that
-    /// no-ops against a half-finished teardown or a late stop that clears the
-    /// account after a re-arm.
-    @Test func concurrentPolicyTransitionsDrainInOrder() async throws {
-        let suite = "ManagedCapabilityPolicyGateTests.irohRace.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let resolver = ManagedDevicePolicy(
-            defaults: defaults,
-            releaseDomainDefaults: nil,
-            forcedObject: { store, key in store.object(forKey: key) }
-        )
-        let runtime = MobileHostIrxRuntime(managedDevicePolicy: resolver, pairingEnabled: { true })
-        let key = ManagedDevicePolicyKey.disableIrohNetworking.rawValue
-
-        for iteration in 0..<8 {
-            defaults.set(iteration.isMultiple(of: 2), forKey: key)
-            runtime.setSettingsPhase(.active)
-            async let stopped: Void = runtime.stopHost()
-            async let reconciled: Void = runtime.applyManagedNetworkingPolicy()
-            _ = await (stopped, reconciled)
-            // No account is signed in, so every settled state is idle. The
-            // assertion that matters is that the pair always settles.
-            #expect(runtime.settingsPhase == .idle)
-            #expect(runtime.controlService == nil)
-        }
-
-        defaults.removeObject(forKey: key)
-        #expect(runtime.isNetworkingAllowed)
-    }
-
-    @Test func liftingIrohPolicyDoesNotSpawnAnEndpointWithoutAnAccount() async throws {
-        let suite = "ManagedCapabilityPolicyGateTests.iroh.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let resolver = ManagedDevicePolicy(
-            defaults: defaults,
-            releaseDomainDefaults: nil,
-            forcedObject: { store, key in store.object(forKey: key) }
-        )
-        let runtime = MobileHostIrxRuntime(managedDevicePolicy: resolver, pairingEnabled: { true })
-        defaults.set(true, forKey: ManagedDevicePolicyKey.disableIrohNetworking.rawValue)
-        runtime.setSettingsPhase(.active)
-        await runtime.applyManagedNetworkingPolicy()
-        #expect(runtime.settingsPhase == .idle)
-
-        defaults.removeObject(forKey: ManagedDevicePolicyKey.disableIrohNetworking.rawValue)
-        #expect(runtime.isNetworkingAllowed)
-        await runtime.applyManagedNetworkingPolicy()
-        #expect(runtime.settingsPhase == .idle)
-        #expect(runtime.controlService == nil)
-    }
 }
 
 /// A policy switch a test flips between calls of an injected resolver.

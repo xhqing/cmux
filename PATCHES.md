@@ -936,3 +936,36 @@ Markdown 面板（预览 / 就地编辑 / TextEdit）里打开的文件被外部
 - `CmuxSettings`：`FileEditorAutoSaveSettingTests`（id / userDefaultsKey / 默认值 / 范围，`SettingCatalog()` 能取到两个键）。
 - 门禁：`scripts/tests/test_file_editor_autosave_schema.py`（schema 与目录默认值 / 范围一致）、`scripts/generate-cmux-config-schema.py --check`、`swiftc -parse -enable-bare-slash-regex` 逐个改动文件。
 - 本机（CommandLineTools，无 Testing 模块）用等价 harness（临时文件 + 可控时钟 + 真实 `stat`）把上述包层断言逐条跑过；权威验证是 CI 的 `swift build` + `swift test`，app target 由 `build-macos` 兜底。
+
+---
+
+## P19 — 移除 Phone 功能与 Devices 设备联动（Issue #160 / #101 第一组）
+
+**状态**：已实现（待 `build-macos` 验证）
+
+### 要解决的问题
+
+Phone（iPhone/iPad 配对、APNs 推送、模拟器/浏览器串流、手机端 Agent Chat 数据通道）与 Devices（同账号其它 Mac 的发现、配对、终端镜像、My Devices 入口）已不再使用，却持续占用编译时间与测试面积，并与 Cloud / Auth 装配点深度耦合。
+
+### 改法
+
+1. 整目录删除：`Sources/Mobile`、`Sources/Devices`、`Sources/TerminalController+Mobile*.swift`、`Packages/macOS/CmuxMobileHost`、`Packages/macOS/CmuxPhonePush`。
+2. Cloud 侧删除 13 个 Phone/Presence 文件，以及 `CmuxCloud` 包里只服务手机推送的 `PhonePush/` 目录；`CmuxCloud` 对两个已删包的依赖一并移除。
+3. 移除全部装配点：`TerminalController` 的 mobile host v2 RPC / 视图上报、`AppDelegate` 的配对与推送装配、Host Settings 的 Mobile/Iroh 实现、通知页「转发到 iPhone」、浏览器面板的 Mobile 串流与配对面板、Cloud 树的 My Devices 数据源、Workspace/Surface 的 Device 终端与布局宿主、`MacAuthComposition` 的登出清理、pbxproj 的 469 处引用。
+4. 保留功能迁移：桌面侧 Agent Chat 的会话注册表/转写服务迁到 `Sources/AgentChat/`；CLI 浏览器对话框仲裁迁移 `MobileBrowserDialogBroker` 到 `Sources/BrowserDialogBroker.swift`；诊断环改名 `AppDiagnostics`。
+
+### 必须保留（本补丁不得波及）
+
+- Remote（SSH/tmux）：`Sources/RemoteTmux*`、`Packages/macOS/CmuxRemoteSession` / `CmuxRemoteWorkspace` / `CmuxRemoteDaemon` 及其测试，一行不动。
+- `CMUXMobileCore`、`CmuxAgentChat`、`CmuxFoundation`、`CmuxTerminalSharing` 等被保留功能使用的共享包。
+
+### 上游 rebase 冲突点
+
+删除面集中在 `AppDelegate.swift`、`TerminalController.swift`、`Sources/Cloud/*`、`Sources/Panels/BrowserPanel*.swift`、`Sources/Surfaces/*` 与 `cmux.xcodeproj/project.pbxproj`。跟随上游新 tag 时：① 不恢复 Mobile/Devices 目录与两个包；② `AppDelegate.configure` 不再接受 `devicesRegistry` / `computersService`；③ `TerminalController` 不再有 `mobileHostHandleRPC` 与 `v2Mobile*` 家族；④ pbxproj 重新生成时按「删除清单」再跑一次清理脚本（一次性脚本不入库）。
+
+### 验证
+
+- `python3 scripts/tests/test_phone_devices_removed.py` 6 项全绿。
+- `grep -rn "MobileHostService\|MobileStateSync\|MobilePairingPanel\|DeviceLinkRuntime\|DevicePresenceSubscriber" Sources` 无输出。
+- `swiftc -parse -enable-bare-slash-regex` 过全部改动 Swift 文件；`./scripts/lint-pbxproj-test-wiring.sh` 过；`plutil -convert json` 校验 pbxproj。
+- 编译由分支上的 `build-macos` 验证。

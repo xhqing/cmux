@@ -184,9 +184,18 @@
   var UNEDITABLE_SELECTOR = [
     'img', 'svg', 'canvas', 'iframe', 'video', 'audio',
     'table', 'input', 'textarea', 'select',
-    '.cmux-mermaid', '.cmux-vega', '.cmux-math', '.cmux-frontmatter',
-    'mjx-container', '.katex'
+    '.cmux-mermaid', '.cmux-vega', '.cmux-frontmatter',
+    // A block-level formula (`$$...$$` on its own line, or a ```math fence)
+    // has no prose to edit; it stays an atomic read-only block. Inline math is
+    // handled as an island instead, so the text around it remains editable.
+    'div.cmux-math-display'
   ].join(', ');
+
+  // Inline formulas stay in the editable block as contenteditable=false
+  // islands: the prose around them is edited, the formula source is written
+  // back verbatim from the hidden `.cmux-source` child the shell preserves.
+  var MATH_SELECTOR = '.cmux-math';
+  var MATH_SOURCE_SELECTOR = '.cmux-source';
 
   // Elements whose children are blocks rather than one inline run.
   var BLOCK_TAGS = {
@@ -205,10 +214,69 @@
   // looks at descendants and would let it open.
   function canEditBlock(block) {
     if (!block || block.nodeType !== 1) { return false; }
-    if (block.matches(UNEDITABLE_SELECTOR)) { return false; }
-    if (block.querySelector(UNEDITABLE_SELECTOR)) { return false; }
+    if (block.matches('div.cmux-math-display')) { return false; }
+    if (hasUneditableContent(block)) { return false; }
     // A void block (an `<hr>`, an empty rule) has nothing to put a caret in.
     if (!block.textContent && !block.querySelector('*')) { return false; }
+    // A block whose only content is a formula has no prose to edit.
+    if (!hasEditableText(block)) { return false; }
+    // Every formula island must still carry its original TeX, or committing
+    // the block would silently drop it.
+    if (!mathIslandsAreRoundTrippable(block)) { return false; }
+    return true;
+  }
+
+  /// Elements the serializer cannot round-trip. KaTeX's own SVG internals live
+  /// inside a formula island (which is handled separately), so only uneditable
+  /// elements *outside* an island block the block.
+  function hasUneditableContent(block) {
+    if (block.matches(UNEDITABLE_SELECTOR) && !mathIslandFor(block)) { return true; }
+    var nodes = block.querySelectorAll(UNEDITABLE_SELECTOR);
+    for (var i = 0; i < nodes.length; i++) {
+      if (!nodes[i].closest(MATH_SELECTOR)) { return true; }
+    }
+    return false;
+  }
+
+  /// Original TeX for one math island, reconstructed with the delimiters the
+  /// renderer uses. The shell keeps the raw source in a hidden `.cmux-source`
+  /// child even after KaTeX renders the island. Returns `null` when the source
+  /// is gone (an unresolved library error, for example): such a block must stay
+  /// read-only rather than lose its math on commit.
+  function mathSource(element) {
+    if (!element || !element.querySelector) { return null; }
+    var source = element.querySelector(MATH_SOURCE_SELECTOR);
+    if (!source) { return null; }
+    var body = source.textContent || '';
+    if (!body) { return null; }
+    var display = element.classList && element.classList.contains('cmux-math-display');
+    return display ? '$$' + body + '$$' : '$' + body + '$';
+  }
+
+  /// The formula island containing `node`, if any.
+  function mathIslandFor(node) {
+    var element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return element && element.closest ? element.closest(MATH_SELECTOR) : null;
+  }
+
+  /// Whether the block has prose outside its formula islands. A paragraph that
+  /// contains nothing but `$x$` has nowhere to put a caret and stays read-only.
+  function hasEditableText(block) {
+    var walker = global.document.createTreeWalker(block, global.NodeFilter.SHOW_TEXT);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || !node.nodeValue.trim()) { continue; }
+      if (mathIslandFor(node)) { continue; }
+      return true;
+    }
+    return false;
+  }
+
+  function mathIslandsAreRoundTrippable(block) {
+    var islands = block.querySelectorAll(MATH_SELECTOR);
+    for (var i = 0; i < islands.length; i++) {
+      if (!mathSource(islands[i])) { return false; }
+    }
     return true;
   }
 
@@ -245,8 +313,109 @@
       range.selectNodeContents(host);
       range.collapse(false);
     }
+    // A formula island is contenteditable=false, so WebKit may report a point
+    // inside its rendered spans. The caret belongs on the prose side of the
+    // island, never inside the formula.
+    var island = mathIslandFor(range.startContainer);
+    if (island && host.contains(island)) {
+      var islandRect = island.getBoundingClientRect();
+      range = global.document.createRange();
+      if (point && point.x < islandRect.left + islandRect.width / 2) {
+        range.setStartBefore(island);
+      } else {
+        range.setStartAfter(island);
+      }
+      range.collapse(true);
+    }
     selection.removeAllRanges();
     selection.addRange(range);
+  }
+
+  // MARK: - Formula islands
+
+  /// Makes every formula island in the block an atomic, non-editable unit so
+  /// the caret cannot enter the rendered KaTeX and edits cannot rewrite it.
+  function freezeMathIslands(islands) {
+    for (var i = 0; i < islands.length; i++) {
+      var island = islands[i];
+      if (island.getAttribute('contenteditable') === 'false') { continue; }
+      island.setAttribute('contenteditable', 'false');
+      island.classList.add('cmux-math-frozen');
+    }
+  }
+
+  function releaseMathIslands(islands) {
+    for (var i = 0; i < islands.length; i++) {
+      var island = islands[i];
+      if (!island.classList.contains('cmux-math-frozen')) { continue; }
+      island.removeAttribute('contenteditable');
+      island.classList.remove('cmux-math-frozen');
+    }
+  }
+
+  /// Whether a delete in `inputType`'s direction would take a formula island
+  /// with it. contenteditable=false islands are atomic in WebKit, but a
+  /// Backspace right next to one (or a selection spanning one) can still
+  /// remove it; the commit would write a block without its formula. Editing
+  /// the formula itself belongs in TextEdit mode.
+  function selectionTouchesMath(state, inputType) {
+    var selection = global.getSelection && global.getSelection();
+    if (!selection || selection.rangeCount === 0) { return false; }
+    var range = selection.getRangeAt(0);
+    if (!range.collapsed) {
+      // Only a selection that actually covers the island is a danger. A
+      // selection that merely ends at its boundary must stay deletable.
+      try {
+        var fragment = range.cloneContents();
+        if (fragment.querySelector && fragment.querySelector(MATH_SELECTOR)) { return true; }
+      } catch (error) { /* older WebKit */ }
+      return false;
+    }
+    if (mathIslandFor(range.startContainer)) { return true; }
+    var backward = inputType === 'deleteContentBackward' || inputType === 'deleteWordBackward';
+    var container = range.startContainer;
+    var offset = range.startOffset;
+    var node = null;
+    if (container.nodeType === 3) {
+      if (backward && offset === 0) {
+        node = previousNode(container, state.element);
+      } else if (!backward && offset === container.nodeValue.length) {
+        node = nextNode(container, state.element);
+      }
+    } else if (container.nodeType === 1) {
+      if (backward) {
+        node = offset === 0 ? previousNode(container, state.element) : container.childNodes[offset - 1];
+      } else {
+        node = container.childNodes[offset] || null;
+      }
+    }
+    return Boolean(node && mathIslandFor(node));
+  }
+
+  function previousNode(node, root) {
+    var current = node;
+    while (current && current !== root) {
+      if (current.previousSibling) {
+        var candidate = current.previousSibling;
+        while (candidate && candidate.lastChild) { candidate = candidate.lastChild; }
+        return candidate;
+      }
+      current = current.parentNode;
+    }
+    return null;
+  }
+
+  function nextNode(node, root) {
+    var current = node;
+    while (current && current !== root) {
+      if (current.nextSibling) {
+        var candidate = current.nextSibling;
+        while (candidate && candidate.firstChild) { candidate = candidate.firstChild; }
+        return candidate;
+      }
+      current = current.parentNode;
+    }
+    return null;
   }
 
   // MARK: - Single-block markdown serialization
@@ -279,6 +448,10 @@
     if (!node) { return ''; }
     if (node.nodeType === 3) { return escapeText(node.nodeValue); }
     if (node.nodeType !== 1) { return ''; }
+    if (node.classList && node.classList.contains('cmux-math')) {
+      var islandSource = mathSource(node);
+      return typeof islandSource === 'string' ? islandSource : '';
+    }
     var tag = node.tagName;
     if (tag === 'BR') { return '  \n'; }
     if (tag === 'WBR' || tag === 'IMG') { return ''; }
@@ -393,6 +566,9 @@
   /// not one of the shapes the serializer can reproduce faithfully.
   function serializeElement(element) {
     if (!element || element.nodeType !== 1) { return null; }
+    if (element.classList && element.classList.contains('cmux-math')) {
+      return mathSource(element);
+    }
     var tag = element.tagName;
     if (/^H[1-6]$/.test(tag)) { return serializeHeading(element); }
     if (tag === 'UL' || tag === 'OL') { return serializeList(element); }
@@ -460,12 +636,14 @@
   function detachBlockEditing(state) {
     global.document.removeEventListener('mousedown', state.onOutsidePointer, true);
     global.document.removeEventListener('keydown', state.onKeyDown, true);
+    global.document.removeEventListener('beforeinput', state.onBeforeInput, true);
     try {
       var selection = global.getSelection && global.getSelection();
       if (selection && selection.rangeCount > 0 && state.host.contains(selection.anchorNode)) {
         selection.removeAllRanges();
       }
     } catch (error) { /* the selection can be owned by another document */ }
+    releaseMathIslands(state.mathIslands || []);
     state.element.classList.remove(ACTIVE_CLASS);
     state.host.removeAttribute('contenteditable');
     state.host.removeAttribute('spellcheck');
@@ -524,7 +702,14 @@
     var host = editingHost(element);
     if (!host || !canEditBlock(host)) { return; }
 
-    var state = { element: element, host: host, onOutsidePointer: null, onKeyDown: null };
+    var state = {
+      element: element,
+      host: host,
+      mathIslands: Array.prototype.slice.call(element.querySelectorAll(MATH_SELECTOR)),
+      onOutsidePointer: null,
+      onKeyDown: null,
+      onBeforeInput: null
+    };
     state.onOutsidePointer = function(event) {
       if (activeBlock !== state) { return; }
       if (state.element.contains(event.target) || state.host.contains(event.target)) { return; }
@@ -532,6 +717,14 @@
     };
     state.onKeyDown = function(event) {
       if (activeBlock !== state) { return; }
+      if (event.isComposing) { return; }
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        var deleteType = event.key === 'Backspace' ? 'deleteContentBackward' : 'deleteContentForward';
+        if (selectionTouchesMath(state, deleteType)) {
+          event.preventDefault();
+          return;
+        }
+      }
       if (event.key === 'Escape') {
         // VS Code's editor has no "rollback on Escape": the typed text stays.
         event.preventDefault();
@@ -550,7 +743,16 @@
         if (global.document.execCommand) { global.document.execCommand('insertLineBreak'); }
       }
     };
+    state.onBeforeInput = function(event) {
+      if (activeBlock !== state) { return; }
+      var inputType = event.inputType || '';
+      if (inputType.indexOf('delete') !== 0) { return; }
+      // IME composition owns its own deletions; never fight the input method.
+      if (inputType === 'deleteCompositionText') { return; }
+      if (selectionTouchesMath(state, inputType)) { event.preventDefault(); }
+    };
     activeBlock = state;
+    freezeMathIslands(state.mathIslands);
     element.classList.add(ACTIVE_CLASS);
     host.setAttribute('contenteditable', 'true');
     host.setAttribute('spellcheck', 'false');
@@ -562,6 +764,7 @@
     placeCaret(host, point);
     global.document.addEventListener('mousedown', state.onOutsidePointer, true);
     global.document.addEventListener('keydown', state.onKeyDown, true);
+    global.document.addEventListener('beforeinput', state.onBeforeInput, true);
   }
 
   // MARK: - Wiring
@@ -716,6 +919,11 @@
     },
     setLocked: setLocked,
     isLocked: function() { return locked; },
+    /// The source document this page currently holds. An active block's
+    /// uncommitted edit is not part of it until the block commits. The shell
+    /// uses it to recognise a host echo of its own document and skip a
+    /// destructive full re-render.
+    currentSource: function() { return sourceText; },
     /// 去掉编辑器痕迹后的当前 DOM（见 `normalizedHTML`）：宿主用它决定要不
     /// 要重渲染整篇文档，安装前后都能调用。
     normalizedHTML: normalizedHTML,

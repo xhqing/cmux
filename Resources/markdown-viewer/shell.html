@@ -2038,13 +2038,19 @@ html { scroll-behavior: smooth; }
         // math, so this catch only fires on an unexpected JS exception.
         // maxSize/maxExpand bound \rule/\kern sizes and macro expansion so a
         // hostile document can't blow up the DOM from the math path.
-        el.innerHTML = katex.renderToString(src, {
+        var rendered = katex.renderToString(src, {
           throwOnError: false,
           output: 'html',
           displayMode: displayMode,
           maxSize: 100,
           maxExpand: 1000
         });
+        // Keep the hidden `.cmux-source` around: it is the in-place editor's
+        // only lossless way back to the original TeX. Dropping it here made
+        // every block containing a formula uneditable (#162).
+        if (srcEl && srcEl.parentNode === el) { srcEl.remove(); }
+        el.innerHTML = rendered;
+        if (srcEl) { el.appendChild(srcEl); }
       } catch (e) {
         // Build via DOM with a generic message — never surface raw upstream
         // exception text in the document. cmuxString keys are the bare dict
@@ -2222,6 +2228,24 @@ html { scroll-behavior: smooth; }
   }, true);
 
   window.__cmuxRenderMarkdown = function(md) {
+    // Host echoes are the common case: the panel pushes the document it just
+    // received from the page, a save re-pushes the same bytes, a file watcher
+    // re-reads an unchanged file. Rebuilding the DOM for those would discard
+    // an active block (and its caret) in another paragraph — on math-heavy
+    // documents the post-processed DOM never matches a fresh parse, so the
+    // old HTML comparison re-rendered on every echo (#162). The page's source
+    // is the authoritative copy; if it already equals the push, do nothing
+    // but restamp the block ranges.
+    var pageSource = null;
+    if (window.CmuxMarkdownEditor && window.CmuxMarkdownEditor.currentSource) {
+      try { pageSource = window.CmuxMarkdownEditor.currentSource(); } catch (e) { pageSource = null; }
+    }
+    if (contentEl.children.length > 0 && pageSource === md) {
+      if (window.CmuxMarkdownEditor) {
+        try { window.CmuxMarkdownEditor.markRendered(md || ''); } catch (e) {}
+      }
+      return;
+    }
     try {
       headingSlugCounts = Object.create(null);
       var documentParts = extractFrontmatter(md || '');

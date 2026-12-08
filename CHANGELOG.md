@@ -2,14 +2,7 @@
 
 All notable changes to cmux are documented here.
 
-## [0.65.2.2-r34] - 2026-12-07
-
-### 修复（Markdown 就地编辑：含行内公式的段落 / 列表 / 标题点不开，数学笔记像编辑失效，Issue #162，2026-12-07）
-
-- **为什么改**：用户报告一篇数学笔记在「就地编辑」模式下滑钮拨到「笔」后点内容毫无反应。实测该文档 125 个块里只有 42 块能编辑、81 块因含行内公式被**静默拒绝**——`canEditBlock` 把 `.cmux-math` / `.katex` 整类判为不可编辑，而点击被拒绝时既没有提示也没有光标，看起来就是功能失效。另有一个叠加问题：KaTeX 渲染时执行 `el.innerHTML = …` 把原本用于回写的隐藏 `.cmux-source` 覆盖掉了，所以即使放开限制也无法无损写回公式源码。
-- **改了什么**：① `Resources/markdown-viewer/shell.html`：`renderKaTeXBlocks` 渲染前摘下 `.cmux-source`、渲染后原样挂回，保留公式的原始 TeX；`__cmuxRenderMarkdown` 在开头比较 `CmuxMarkdownEditor.currentSource()`，宿主回声（面板把页面刚提交的文档推回来、保存重推同一份）直接跳过整篇重渲染，只重新打块区间——数学文档的 KaTeX 后处理 DOM 永远不可能与重新解析的 HTML 相等，旧比较会在每次回声时整篇替换、把用户刚点开的下一块连同光标一起冲掉。② `Resources/markdown-viewer/markdown-editor.js`：行内公式改成 `contenteditable=false` 的原子岛——块的普通文字照常编辑，光标落在岛外，提交时按 `.cmux-source` 的原始 TeX 写回；`canEditBlock` 只拒绝独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 与只剩公式的块，并且忽略 KaTeX 内部的 `<svg>`（`\sqrt` 等符号会生成 SVG，但它在公式岛内、可从源码回写）；Backspace / Delete 与 `beforeinput` 在删除会带走公式岛时阻止删除，避免提交时静默丢公式；IME 组合输入不拦。
-- **怎么验证**：`swift scripts/tests/test_markdown_editor_inplace.swift` 73 项全绿（原 63 项 + 新增场景 14：段落 / 列表 / 标题 / 引用里的行内公式可编辑且源码原样保留、独立公式块仍只读；场景 15：宿主回声保留另一个块的编辑态），实现前这 10 条断言是红的；`node --check` 过 `markdown-editor.js`；真实数学文档（125 块）可编辑块从 42 升到 87（其余 38 块是独立公式块、表格与分隔线），`\sqrt` 标题可编辑、公式源码不变；连续 Backspace / `beforeinput` 在公式岛旁的删除均被拦下（`keydownPrevented` / `beforeinputPrevented` 为 true）且公式源码保留。
-- **边界**：① 公式本身仍不在就地编辑里改（岛内是 KaTeX 渲染结果），需要改公式请切 TextEdit；② 独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 保持只读且仍无提示（后续可在拒绝时给可见反馈）；③ 只拦截键盘 Backspace / Delete 与 `beforeinput` 删除，`document.execCommand('delete')` 这类非用户路径不在保护范围内；④ 宿主回声跳过只以「页面当前 source 与推送的 md 完全相同」为条件——外部改成不同内容时仍会重渲染，dirty 保护仍由面板负责。
+## [0.65.2.2-r35] - 2026-12-08
 
 ### 移除（Phone 功能与 Devices 设备联动，Issue #160 / #101，2026-12-06）
 
@@ -19,6 +12,14 @@ All notable changes to cmux are documented here.
 - **怎么验证**：`python3 scripts/tests/test_phone_devices_removed.py` 6 项全绿；`grep -rn "MobileHostService\|MobileStateSync\|MobilePairingPanel\|DeviceLinkRuntime\|DevicePresenceSubscriber" Sources` 无输出；`swiftc -parse -enable-bare-slash-regex` 过全部改动的 Swift 文件（与 PR `checks` 同口径）；`./scripts/lint-pbxproj-test-wiring.sh` 通过；`plutil -convert json` 校验 pbxproj 结构合法、无新增悬空引用。真编译由分支上的 `build-macos` 验证（本机无完整 Xcode）。
 - **风险与边界**：① 这是约 1.3 万行的删除，`TerminalController` / `AppDelegate` / Cloud 树 / 浏览器对话框是耦合最深的四处，编译错误需靠 2~3 轮 `build-macos` 收敛；② 混合测试文件（`NotificationFeedHistoryTests`、`TerminalAndGhosttyTests`、`WorkspaceCreateWorkingDirectoryTests`、`ManagedPolicy*Tests`、AgentChat 系列等）仍引用被删的 mobile RPC / `CmuxMobileHost` 模块，需测试责任方按保留功能裁剪（Worker 不改测试）；③ 测试主机（Settings 的 Networking / My Devices 面板）由 `CmuxSettingsUI` 包提供，本次只移除了其宿主实现，面板本身留待第二组清理；④ Cloud 树里的设备行渲染代码保留但数据源已断（tree source 改为 `.cloud`），随第二组删 Cloud 时一并清理。
 
+## [0.65.2.2-r34] - 2026-12-07
+
+### 修复（Markdown 就地编辑：含行内公式的段落 / 列表 / 标题点不开，数学笔记像编辑失效，Issue #162，2026-12-07）
+
+- **为什么改**：用户报告一篇数学笔记在「就地编辑」模式下滑钮拨到「笔」后点内容毫无反应。实测该文档 125 个块里只有 42 块能编辑、81 块因含行内公式被**静默拒绝**——`canEditBlock` 把 `.cmux-math` / `.katex` 整类判为不可编辑，而点击被拒绝时既没有提示也没有光标，看起来就是功能失效。另有一个叠加问题：KaTeX 渲染时执行 `el.innerHTML = …` 把原本用于回写的隐藏 `.cmux-source` 覆盖掉了，所以即使放开限制也无法无损写回公式源码。
+- **改了什么**：① `Resources/markdown-viewer/shell.html`：`renderKaTeXBlocks` 渲染前摘下 `.cmux-source`、渲染后原样挂回，保留公式的原始 TeX；`__cmuxRenderMarkdown` 在开头比较 `CmuxMarkdownEditor.currentSource()`，宿主回声（面板把页面刚提交的文档推回来、保存重推同一份）直接跳过整篇重渲染，只重新打块区间——数学文档的 KaTeX 后处理 DOM 永远不可能与重新解析的 HTML 相等，旧比较会在每次回声时整篇替换、把用户刚点开的下一块连同光标一起冲掉。② `Resources/markdown-viewer/markdown-editor.js`：行内公式改成 `contenteditable=false` 的原子岛——块的普通文字照常编辑，光标落在岛外，提交时按 `.cmux-source` 的原始 TeX 写回；`canEditBlock` 只拒绝独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 与只剩公式的块，并且忽略 KaTeX 内部的 `<svg>`（`\sqrt` 等符号会生成 SVG，但它在公式岛内、可从源码回写）；Backspace / Delete 与 `beforeinput` 在删除会带走公式岛时阻止删除，避免提交时静默丢公式；IME 组合输入不拦。
+- **怎么验证**：`swift scripts/tests/test_markdown_editor_inplace.swift` 73 项全绿（原 63 项 + 新增场景 14：段落 / 列表 / 标题 / 引用里的行内公式可编辑且源码原样保留、独立公式块仍只读；场景 15：宿主回声保留另一个块的编辑态），实现前这 10 条断言是红的；`node --check` 过 `markdown-editor.js`；真实数学文档（125 块）可编辑块从 42 升到 87（其余 38 块是独立公式块、表格与分隔线），`\sqrt` 标题可编辑、公式源码不变；连续 Backspace / `beforeinput` 在公式岛旁的删除均被拦下（`keydownPrevented` / `beforeinputPrevented` 为 true）且公式源码保留。
+- **边界**：① 公式本身仍不在就地编辑里改（岛内是 KaTeX 渲染结果），需要改公式请切 TextEdit；② 独立 `$$` 公式块、表格、Mermaid / Vega、图片、frontmatter 保持只读且仍无提示（后续可在拒绝时给可见反馈）；③ 只拦截键盘 Backspace / Delete 与 `beforeinput` 删除，`document.execCommand('delete')` 这类非用户路径不在保护范围内；④ 宿主回声跳过只以「页面当前 source 与推送的 md 完全相同」为条件——外部改成不同内容时仍会重渲染，dirty 保护仍由面板负责。
 
 ### 修复（unit-tests 的 llbuild 改为按内容比对：缓存恢复后主 target 不再全量重编，Issue #156，2026-12-06）
 

@@ -121,7 +121,6 @@ select_packages() {
     CmuxBrowser
     CmuxCanvasUI
     CmuxCloud
-    CmuxCloudMachines
     CmuxCloudTui
     CmuxComputerUse
     CmuxCore
@@ -160,8 +159,6 @@ select_packages() {
     CmuxSyntaxHighlighting
     CmuxAppKitSupportUI
     CmuxCanvas
-    CmuxCloudBannerCore
-    CmuxCloudImagePaste
     CmuxCloudTunnelCore
     CMUXDebugLog
     CmuxExtensionKit

@@ -1,4 +1,3 @@
-import CmuxCloudBannerCore
 import Foundation
 import os
 

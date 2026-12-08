@@ -380,7 +380,7 @@ extension TerminalController {
                     }
                 } else {
                     await provider.refresh()
-                    lookup = CloudTreeNodeBuilder.lookupRemoteWorkspace(name, on: machine, snapshot: await catalog.snapshot)
+                    lookup = CloudRemoteWorkspaces.lookupRemoteWorkspace(name, on: machine, snapshot: await catalog.snapshot)
                 }
                 switch lookup {
                 case .found(let workspace, _):
@@ -418,7 +418,7 @@ extension TerminalController {
                     break
                 }
             }
-            let created = try await CloudTreeNodeActions.createWorkspaceAndOpenLocally(
+            let created = try await CloudWorkspaceActions.createWorkspaceAndOpenLocally(
                 machine: machine,
                 provider: provider,
                 catalog: catalog,
@@ -465,8 +465,8 @@ extension TerminalController {
             )
             group = SurfaceResourceGroup(title: workspace.name, placements: [placement], remoteWorkspaceID: workspace.id)
         }
-        let title = CloudTreeNodeActions.localWorkspaceTitle(
-            hostName: CloudTreeNodeActions.resolvedMachineName(machine, snapshot: catalog.snapshot),
+        let title = CloudWorkspaceNaming.localWorkspaceTitle(
+            hostName: CloudWorkspaceNaming.resolvedMachineName(machine, snapshot: catalog.snapshot),
             group: group
         )
         // The machine screen's geometry, when known (nil → the grid fallback).
@@ -530,8 +530,8 @@ extension TerminalController {
                 let layout = await CloudWorkspaceLayoutTranslator.fetch(machine: machine, workspaceID: workspace.id, catalog: catalog)
                 let opened = try await catalog.projectGroupAsNewLocalWorkspace(
                     group,
-                    title: CloudTreeNodeActions.localWorkspaceTitle(
-                        hostName: CloudTreeNodeActions.resolvedMachineName(machine, snapshot: catalog.snapshot),
+                    title: CloudWorkspaceNaming.localWorkspaceTitle(
+                        hostName: CloudWorkspaceNaming.resolvedMachineName(machine, snapshot: catalog.snapshot),
                         group: group
                     ),
                     focus: focus,
@@ -544,8 +544,8 @@ extension TerminalController {
                     localWorkspaceID: opened.workspaceID,
                     machine: machine,
                     remoteWorkspaceID: workspace.id,
-                    generatedTitle: CloudTreeNodeActions.localWorkspaceTitle(
-                        hostName: CloudTreeNodeActions.resolvedMachineName(machine, snapshot: catalog.snapshot),
+                    generatedTitle: CloudWorkspaceNaming.localWorkspaceTitle(
+                        hostName: CloudWorkspaceNaming.resolvedMachineName(machine, snapshot: catalog.snapshot),
                         group: group
                     )
                 )
@@ -584,7 +584,7 @@ extension TerminalController {
 
     /// `vm.workspace_delete {id, workspace_id}` → kills every terminal viewed in the
     /// workspace, then closes it — the sidebar's "Delete Workspace and Terminals…",
-    /// over the same `CloudTreeNodeActions.deleteWorkspaceAndTerminals` the row runs.
+    /// over the same `CloudWorkspaceActions.deleteWorkspaceAndTerminals` the row runs.
     nonisolated func socketWorkerVMWorkspaceDeleteResponse(id: Any?, params: [String: Any]) -> String {
         guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
               let remoteWorkspaceID = Self.surfaceString(params["workspace_id"]), !remoteWorkspaceID.isEmpty else {
@@ -596,7 +596,7 @@ extension TerminalController {
             guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) else {
                 throw SurfaceCatalogError.noProvider(machine)
             }
-            let closedTerminals = try await CloudTreeNodeActions.deleteWorkspaceAndTerminals(
+            let closedTerminals = try await CloudWorkspaceActions.deleteWorkspaceAndTerminals(
                 machine: machine, provider: provider, catalog: catalog, workspaceID: remoteWorkspaceID
             )
             return ["machine": machine.rawValue, "remote_workspace_id": remoteWorkspaceID, "deleted": true, "terminals_closed": closedTerminals]
@@ -953,7 +953,7 @@ extension TerminalController {
     }
 
     /// `vm.workspace_open`'s workspace resolution — the sidebar row's own
-    /// (`CloudTreeNodeBuilder.lookupRemoteWorkspace`), so `cmux vm workspace open`
+    /// (`CloudRemoteWorkspaces.lookupRemoteWorkspace`), so `cmux vm workspace open`
     /// and a click on the row open the same set. A `ws_…` id or an unambiguous
     /// name; an existing workspace with nothing in it is an error that says so
     /// (the row opens nothing for it either, D9) and names the verb that starts
@@ -965,7 +965,7 @@ extension TerminalController {
     ) async throws -> (SurfaceRemoteWorkspace, CloudTreeRemoteWorkspaceMembers) {
         let snapshot = await catalog.snapshot
         let machineID = machine.rawValue
-        switch CloudTreeNodeBuilder.lookupRemoteWorkspace(selector, on: machine, snapshot: snapshot) {
+        switch CloudRemoteWorkspaces.lookupRemoteWorkspace(selector, on: machine, snapshot: snapshot) {
         case .found(let workspace, let members):
             guard !members.isEmpty else {
                 throw SurfaceCatalogError.nothingToOpen(

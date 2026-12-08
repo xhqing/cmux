@@ -1,4 +1,3 @@
-import CmuxCloudResizeCore
 import Foundation
 
 /// A `402` the control plane explained with a stable `error` code, read so a

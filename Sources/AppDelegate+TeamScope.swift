@@ -15,12 +15,9 @@ extension AppDelegate {
     @MainActor
     func prepareCloudVMAccessForTeamSwitch(isSameAccount: Bool) {
         SurfaceCatalog.shared.cloudWorkspaceCreationCoordinator.cancelAll()
-        CloudVMActionLauncher.shared.cancelAllForAuthTransition()
-        cloudWorkspaceOperationController?.cancelAll()
         if isSameAccount {
             // A create that already produced a machine keeps it in the team
             // that owns it; the person sees it again from that team.
-            MachineCreateCoordinator.shared.cancelAllForAuthTransition(cleanupCreatedMachines: false)
             return
         }
         let detail = String(

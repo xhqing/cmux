@@ -1,4 +1,3 @@
-import CmuxCloudBannerCore
 import CmuxCloud
 import Foundation
 import CmuxAppKitSupportUI

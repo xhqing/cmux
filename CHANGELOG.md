@@ -2,6 +2,14 @@
 
 All notable changes to cmux are documented here.
 
+### 移除（Cloud 业务层，Issue #166 / #101，2026-12-08）
+
+- **为什么改**：用户裁决按方案 B 处理 #101 第二组 A——**保留 SSH-TUI**（`cmux ssh` 的 TUI 镜像与会话重连），只删 Cloud 业务层。Cloud 的机器树、侧栏、Machines 面板、团队/欢迎/菜单/定价、Cloud 文件浏览、CodeRouter 账户 UI 都属于云 VM 产品面，与 SSH-TUI 无关。
+- **改了什么**：① 清空 `Sources/Cloud`（214 个文件）：Cloud 树、侧栏组织、Machines 面板、New Machine、团队选择、Welcome/菜单、网络策略、诊断、CodeRouter UI、VPN 设置、Ports 面板等全部删除；SSH-TUI 仍需要的支持类型迁到 `Sources/RemoteTui/CloudSupport/`（约 40 个文件：manual mirror 会话、端口访问、guest URL、通知同步、特性开关、链接/工作区命名辅助等），并去掉 `CloudTreeNodeBuilder`/`CloudTreeNodeActions` 依赖，改为 `CloudWorkspaceNaming`/`CloudRemoteWorkspaces`/`CloudWorkspaceActions` 小工具；③ 删除只服务 Cloud 业务的 4 个包（`CmuxCloudMachines`/`CmuxCloudBannerCore`/`CmuxCloudImagePaste`/`CmuxCloudResizeCore`），把仍被 `CmuxCloud`/`CmuxCloudTui` 使用的类型并入保留包（`CloudVMResourcePool`/`CloudVMResizePlanValidator`、`CloudTunnelState`、`CloudMachineMove`/`CloudMachineResourcePresentation`、`CloudImagePasteError`）；④ 清理装配点：`AppDelegate`（Cloud 菜单/欢迎/激活/机器 pin/Cloud VM 动作与快捷键）、右栏 `.machines` 模式、命令面板 Cloud workspace 目标、菜单栏 Cloud 段、终端 Cloud 文件粘贴面板、pbxproj 引用（约 320 处）；⑤ 删除 Cloud 专用测试 120 个（`cmuxTests` 与 `cmuxUITests`，含活动面板/子树/机器创建/团队/CodeRouter 用例），混合测试只裁 Cloud 用例（`CmuxTuiSurfaceProviderTests`、`SurfaceCatalogTests`、`RightSidebarTabCustomizationTests` 等）。
+- **保留**：`Sources/RemoteTui/`、`Sources/Surfaces/CmuxTuiSurfaceProvider*`、`Packages/macOS/CmuxCloud`、`Packages/macOS/CmuxCloudTui`、Remote（`Sources/RemoteTmux*`、`CmuxRemoteSession`/`CmuxRemoteWorkspace`/`CmuxRemoteDaemon`）与 `Sources/Auth`（第二组 B 再处理）。
+- **怎么验证**：`python3 scripts/tests/test_cloud_removed.py` 6 项全绿；`grep -rn "CloudMachinesViewModel\|CloudTreeModel\|CloudDesktopNavigationLifecycle" Sources` 无输出；改动的 Swift 文件全部通过 `swiftc -parse -enable-bare-slash-regex`；`./scripts/lint-pbxproj-test-wiring.sh` 与 `plutil` 校验 pbxproj 通过。真编译由分支上的 `build-macos` / `unit-tests` 兜底（本机无完整 Xcode）。
+- **风险与边界**：① 约 2 万行删除 + 33 个文件迁移，`SurfaceCatalog`、`AppDelegate`、命令面板与 socket `vm.workspace_*` 是耦合最深的几处，编译错误需 CI 多轮收敛；② 共享 chrome 里的 Cloud 入口（surface tab bar、命令面板 Cloud VM 命令、`cmux.json` 的 Cloud 动作）保留为空实现占位，点击无效果，死 UI 清理留作后续；③ Cloud 文件浏览/预览核心（`CloudFileExplorer*`、`CloudVMFileExplorerProvider`）暂时保留，因为与 SSH 文件浏览共用预览面板，彻底拆分留作后续；④ `CmuxCloud` 包内的 Cloud 模型（Tree/Machines/Sidebar 等）按「保留包一行不动」未裁剪，其 App 侧消费方已删除。
+
 ## [0.65.2.2-r35] - 2026-12-08
 
 ### 移除（Phone 功能与 Devices 设备联动，Issue #160 / #101，2026-12-06）

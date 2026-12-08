@@ -1,5 +1,4 @@
 import AppKit
-import CmuxCloudMachines
 import CmuxSettings
 import Foundation
 import Testing
@@ -21,29 +20,7 @@ struct SidebarNewLocalWorkspaceTests {
             cloudWorkspace.cloudVMBinding = WorkspaceCloudVMBinding(vmID: "selected-machine", isBase: false)
             cloudWorkspace.currentDirectory = "/cloud-only/project"
             let originalCount = fixture.manager.tabs.count
-            let expectedWindowID = fixture.windowID
-            var targets: [String] = []
-            let machinePinStore = CloudMachinePinStore(
-                defaults: fixture.defaults,
-                scopeProvider: { "sidebar-local-workspace-scope" }
-            )
-            machinePinStore.setPinned(true, machineID: "different-pinned-machine")
-            fixture.app.cloudWorkspaceCoordinator = CloudWorkspaceCoordinator(
-                machinePinStore: machinePinStore,
-                allowsOperation: { true },
-                loadMachines: { Issue.record("New Workspace must not resolve a fleet target"); return [] },
-                createWorkspace: { request in
-                    #expect(request.windowID == expectedWindowID)
-                    #expect(request.scopeID == "sidebar-local-workspace-scope")
-                    targets.append(request.machineID)
-                    return UUID()
-                }
-            )
-            fixture.app.cloudWorkspaceOperationController = CloudWorkspaceOperationController(isAvailable: { true })
-
             try fixture.clickNewWorkspace()
-            await fixture.app.cloudWorkspaceOperationController?.waitForPendingOperations()
-            #expect(targets.isEmpty, "The plus-menu override must never invoke Cloud creation")
             #expect(fixture.manager.tabs.count == originalCount + 1)
             let localWorkspace = try #require(fixture.manager.selectedWorkspace)
             #expect(localWorkspace.id != cloudWorkspace.id)
@@ -52,19 +29,15 @@ struct SidebarNewLocalWorkspaceTests {
             #expect(localWorkspace.currentDirectory == fixture.root.path)
 
             fixture.manager.selectedTabId = cloudWorkspace.id
-            targets.removeAll()
             // This is the action called by the File menu and shortcut.cmdN.
             #expect(fixture.app.performNewLocalWorkspaceAction(
                 tabManager: fixture.manager,
                 debugSource: "test.shortcut.cmdN"
             ))
-            await fixture.app.cloudWorkspaceOperationController?.waitForPendingOperations()
-            #expect(targets.isEmpty)
             #expect(fixture.manager.tabs.count == originalCount + 2)
             let secondLocalWorkspace = try #require(fixture.manager.selectedWorkspace)
             #expect(secondLocalWorkspace.cloudVMID == nil)
             #expect(secondLocalWorkspace.currentDirectory == fixture.root.path)
-            #expect(machinePinStore.pinnedMachineIDs == ["different-pinned-machine"])
         }
     }
 

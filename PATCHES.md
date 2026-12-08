@@ -969,3 +969,35 @@ Phone（iPhone/iPad 配对、APNs 推送、模拟器/浏览器串流、手机端
 - `grep -rn "MobileHostService\|MobileStateSync\|MobilePairingPanel\|DeviceLinkRuntime\|DevicePresenceSubscriber" Sources` 无输出。
 - `swiftc -parse -enable-bare-slash-regex` 过全部改动 Swift 文件；`./scripts/lint-pbxproj-test-wiring.sh` 过；`plutil -convert json` 校验 pbxproj。
 - 编译由分支上的 `build-macos` 验证。
+
+## P20 — 移除 Cloud 业务层（Issue #166 / #101 第二组 A，方案 B）
+
+**状态**：已实现（待 `build-macos` / `unit-tests` 验证）
+
+### 要解决的问题
+
+Cloud（云 VM 产品面：机器树、侧栏、Machines 面板、团队/欢迎/菜单/定价、Cloud 文件浏览、CodeRouter 账户 UI、VPN 设置）已不再使用，却占着约两万行代码与大量测试面积。用户裁决按方案 B 处理：**保留 SSH-TUI**（`cmux ssh` 的 TUI 镜像与会话重连），只删 Cloud 业务层。
+
+### 改法
+
+1. 清空 `Sources/Cloud`（214 个文件）；其中 SSH-TUI 仍需要的支持类型迁到 `Sources/RemoteTui/CloudSupport/`（约 40 个文件：manual mirror 会话、端口访问、guest URL、通知同步、特性开关、链接/工作区命名辅助、VM socket 命令等）。
+2. 删除只服务 Cloud 业务的 4 个包（`CmuxCloudMachines` / `CmuxCloudBannerCore` / `CmuxCloudImagePaste` / `CmuxCloudResizeCore`），把仍被保留包使用的类型并入 `CmuxCloud` / `CmuxCloudTui`（`CloudVMResourcePool`、`CloudVMResizePlanValidator`、`CloudTunnelState`、`CloudMachineMove`、`CloudMachineResourcePresentation`、`CloudImagePasteError`）。
+3. 清理装配点：`AppDelegate` 的 Cloud 菜单/欢迎/激活/机器 pin/Cloud VM 动作与快捷键、右栏 `.machines` 模式、命令面板 Cloud workspace 目标、菜单栏 Cloud 段、终端 Cloud 文件粘贴面板、Cloud 诊断菜单，以及 pbxproj 的约 330 处引用。
+4. 共享入口保留空实现占位：surface tab bar 的 Cloud VM 按钮、命令面板 Cloud 命令、`cmux.json` 的 Cloud 动作、`vm.*` socket 诊断命令继续可调用但不产生副作用；死 UI 清理留作后续。
+5. 删除 Cloud 专用测试（`cmuxTests` / `cmuxUITests` 共 120 个），混合测试只裁 Cloud 用例。
+
+### 必须保留（本补丁不得波及）
+
+- SSH-TUI：`Sources/RemoteTui/`、`Sources/Surfaces/CmuxTuiSurfaceProvider*`、`Packages/macOS/CmuxCloud`（Link/Tunnel/PortForward/Display/Operations 类型）、`Packages/macOS/CmuxCloudTui`。
+- Remote：`Sources/RemoteTmux*`、`Packages/macOS/CmuxRemoteSession` / `CmuxRemoteWorkspace` / `CmuxRemoteDaemon`。
+- Auth：`Sources/Auth`（第二组 B 再处理）。
+
+### 上游 rebase 冲突点
+
+删除面集中在 `Sources/Cloud/*`、`AppDelegate.swift`、`ContentView.swift`、`TerminalController.swift`、`RightSidebar*.swift`、`cmuxApp.swift`、四个被删包与 `cmux.xcodeproj/project.pbxproj`。跟随上游新 tag 时：① 不恢复 `Sources/Cloud` 与四个包；② `AppDelegate.configure` 不再接受 Cloud pin/coordinator/newMachineSheet 参数；③ `RightSidebarMode` 不再有 `.machines`；④ pbxproj 重新生成后按删除清单再跑一次清理（一次性脚本不入库）。
+
+### 验证
+
+- `python3 scripts/tests/test_cloud_removed.py` 6 项全绿；`grep -rn "CloudMachinesViewModel\|CloudTreeModel\|CloudDesktopNavigationLifecycle" Sources` 无输出。
+- `swiftc -parse -enable-bare-slash-regex` 过全部改动 Swift 文件；`./scripts/lint-pbxproj-test-wiring.sh` 过；`plutil -convert json` 校验 pbxproj。
+- 编译与测试由分支上的 `build-macos` / `unit-tests` 验证（本机无完整 Xcode）。

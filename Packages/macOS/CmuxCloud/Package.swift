@@ -12,9 +12,6 @@ let package = Package(
         .package(path: "../../Shared/CmuxAuthRuntime"),
         .package(path: "../../Shared/CMUXMobileCore"),
         .package(path: "../CMUXDebugLog"),
-        .package(path: "../CmuxCloudBannerCore"),
-        .package(path: "../CmuxCloudImagePaste"),
-        .package(path: "../CmuxCloudMachines"),
         .package(path: "../CmuxCloudTui"),
         .package(path: "../CmuxCloudTunnelCore"),
         .package(path: "../CmuxControlSocket"),
@@ -22,21 +19,16 @@ let package = Package(
         .package(path: "../CmuxFoundation"),
         .package(path: "../CmuxSettings"),
         .package(path: "../CmuxSurfaceCatalogModel"),
-        .package(path: "../CmuxCloudResizeCore"),
         .package(path: "../CmuxTerminal")
     ],
     targets: [
         .target(
             name: "CmuxCloud",
             dependencies: [
-                .product(name: "CmuxCloudResizeCore", package: "CmuxCloudResizeCore"),
                 "CMUXAuthCore",
                 "CmuxAuthRuntime",
                 "CMUXMobileCore",
                 "CMUXDebugLog",
-                "CmuxCloudBannerCore",
-                "CmuxCloudImagePaste",
-                "CmuxCloudMachines",
                 "CmuxCloudTui",
                 "CmuxCloudTunnelCore",
                 "CmuxControlSocket",
@@ -57,7 +49,6 @@ let package = Package(
                 "CmuxCloudTunnelCore",
                 "CMUXMobileCore",
                 "CmuxSurfaceCatalogModel",
-                .product(name: "CmuxCloudResizeCore", package: "CmuxCloudResizeCore"),
                 // CmuxTerminal binds libghostty, which SwiftPM cannot link here.
                 .product(name: "CmuxTerminalGhosttyRuntimeTestStubs", package: "CmuxTerminal")
             ],

@@ -833,7 +833,7 @@ import SwiftUI
                             remoteWorkspace: nil, port: nil, url: nil)
         }
         catalog.replaceResources(resources, on: provider.machine)
-        harness.appDelegate.noteRightSidebarKeyboardFocusIntent(mode: .machines, in: window)
+        harness.appDelegate.noteRightSidebarKeyboardFocusIntent(mode: .dock, in: window)
         #expect(harness.appDelegate.rightSidebarOwnsInputFocus(for: workspace))
         #expect(workspace.handleSurfaceResourceDrop(
             group: SurfaceResourceGroup(title: "drop", resources: resources.map(\.id)),

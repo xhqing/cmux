@@ -2,7 +2,7 @@
 
 All notable changes to cmux are documented here.
 
-## [未发布]
+## [0.65.2.2-r36] - 2026-12-11
 
 ### 修复（纯文本文件预览面板的 Cmd+F 查找失效，移植上游 `eba70e732`，2026-12-11）
 

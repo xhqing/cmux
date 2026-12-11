@@ -176,6 +176,7 @@
 | #20517（勾选框误导）、#20520（隐藏误导的勾选框） | open | P1 从根上解决：开关关掉时根本不弹，勾选也真的能关掉进程保护 |
 | #20215（新增 `app.closeRunningTabsWithoutConfirmation`） | open、停滞 | 我们用自己的键名 `app.confirmCloseRunningProcess`，语义相反、默认不提示 |
 | #9865（空闲 coding agent 不算 running process） | open | **暂未实现**，见 TODO.md：P1 默认关闭进程保护后这条不紧急 |
+| `eba70e732`（#6050 / #19777，纯文本预览 Cmd+F） | 已合并进上游 main；基线 `v0.65.2.2` 早于该修复 | P20 原样移植，实现逐行一致；同步到含该 commit 的上游 tag 后删除 P20 |
 | #1519 / #2195 / #4705 / #17136 / #20778 / #25089、PR #5665 / #20529（上游输入延迟一组） | 上游仍 OPEN，或 PR 未合并 | 本仓库 Issue #10 ~ #18 的逐条核实与处置见 [LATENCY.md](LATENCY.md)：大部分根因已由基线 `v0.65.2.2` 以别的 PR 修复，Cloud 服务端代码已剥离，剩余精确实现登记 TODO T11 |
 
 ---
@@ -969,3 +970,39 @@ Phone（iPhone/iPad 配对、APNs 推送、模拟器/浏览器串流、手机端
 - `grep -rn "MobileHostService\|MobileStateSync\|MobilePairingPanel\|DeviceLinkRuntime\|DevicePresenceSubscriber" Sources` 无输出。
 - `swiftc -parse -enable-bare-slash-regex` 过全部改动 Swift 文件；`./scripts/lint-pbxproj-test-wiring.sh` 过；`plutil -convert json` 校验 pbxproj。
 - 编译由分支上的 `build-macos` 验证。
+
+---
+
+## P20 — 纯文本文件预览面板支持 Cmd+F 查找（移植上游 `eba70e732`）
+
+**状态**：已实现（v0.65.2.2-r36）
+
+### 要解决的问题
+
+在 FilePreviewPanel 的 text 模式下打开一个纯文本文件（如 `.py` / `.md`），按 Cmd+F 没有任何反应：`TabManager.startSearch()` 只把查找分派给 terminal / browser / markdown 三类面板，落到 file preview 就返回 false，菜单项把快捷键吃掉后什么都不做。`findNext` / `findPrevious` / `hideFind` / `canUseSelectionForFind` 同样没有 file preview 分支，Find 菜单的可用状态也不跟文本预览的真实查找栏状态走。
+
+### 根因
+
+- `FilePreviewTextEditor.makeFilePreviewTextView()` 只设了 `usesFindPanel = true`，没有 `usesFindBar = true`，文本视图没有可用的内联查找栏。
+- `FilePreviewPanel` 没有暴露任何 NSTextFinder 操作（开始查找 / 下一个 / 上一个 / 用选中内容作为查找串 / 隐藏）。
+- `TabManager` 的查找路由没有 `focusedTextFilePreviewPanel` 分支，窗口级 `isFindVisible` 与 `canUseSelectionForFind` 也没有计入文本预览。
+
+### 改法
+
+| 文件 | 改动 |
+| --- | --- |
+| `Sources/Panels/FilePreviewTextEditor.swift` | `makeFilePreviewTextView()` 增加 `textView.usesFindBar = true`；文件末尾新增 `extension FilePreviewPanel`：`isTextFindBarVisible`（从 `enclosingScrollView.isFindBarVisible` 读实时状态）、`canUseSelectionForFind`、`startFind`（预填选中内容并显示查找栏）、`findNext` / `findPrevious`、`useSelectionForFind`、`hideFind`（隐藏后若焦点在查找栏则还给文档）、私有 `performTextFindAction`（把 NSTextFinder.Action 作为 sender tag 走 `performFindPanelAction`） |
+| `Sources/TabManager.swift` | `isFindVisible` / `canUseSelectionForFind` 各加文本预览项；`startSearch` / `searchSelection` / `findNext` / `findPrevious` / `hideFind` 按 MarkdownPanel 的写法补 `focusedTextFilePreviewPanel` 分支；非 text 预览模式返回 false，继续穿透 |
+
+终端 / 浏览器 / Markdown 的查找路径与原逻辑等价（Markdown 分支从 guard 改为 if + return，行为不变）。
+
+### 与上游的关系
+
+上游 commit `eba70e732`（2026-10-18，`fix: route Cmd+F to the plain-text file preview panel (#6050) (#19777)`）的移植，实现部分逐行一致；测试部分 `cmuxTests/PaneFocusFindResponderTests.swift` 的 `FilePreviewTextFindRoutingTests` / `FilePreviewTextFindBarTests` 两个 suite 原样搬入。
+
+**rebase 注意**：基线 `v0.65.2.2` 早于该修复，所以现在需要这条补丁；将来同步到包含该 commit 的上游 tag 后，整条 P20 直接删除，`TabManager.swift` 与 `FilePreviewTextEditor.swift` 以上游版本为准。
+
+### 验证
+
+- `cmuxTests/PaneFocusFindResponderTests.swift`：`FilePreviewTextFindRoutingTests` 覆盖文本模式 Cmd+F 路由 / 查找栏可见性 / 隐藏后焦点回文档 / Cmd+E 可用性 / 非文本预览穿透；`FilePreviewTextFindBarTests` 覆盖查找栏显示与焦点、下一个 / 上一个、用选中内容作查找串。
+- `swiftc -parse` 过两个改动源文件与测试文件（与 PR `checks` 同口径）；单元测试与完整编译由 CI 的 `unit-tests` / `build-macos` 执行。

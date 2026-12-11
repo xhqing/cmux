@@ -2,6 +2,15 @@
 
 All notable changes to cmux are documented here.
 
+## [未发布]
+
+### 修复（纯文本文件预览面板的 Cmd+F 查找失效，移植上游 `eba70e732`，2026-12-11）
+
+- **为什么改**：用户打开一个 `.py` 文件（FilePreviewPanel 的 text 模式）按 Cmd+F 没反应。现状是 `TabManager.startSearch()` 只分派 terminal / browser / markdown 三类面板，file preview 一律返回 false——菜单项把快捷键吃掉后什么都不做；`findNext` / `findPrevious` / `hideFind` / `canUseSelectionForFind` 同样没有 file preview 分支，Find 菜单的可用状态也不跟文本预览的真实查找栏走。
+- **改了什么**（上游 commit `eba70e732` 的移植，实现逐行一致）：① `Sources/Panels/FilePreviewTextEditor.swift`：`makeFilePreviewTextView()` 增加 `usesFindBar = true`；新增 `extension FilePreviewPanel` 暴露 `isTextFindBarVisible` / `canUseSelectionForFind` / `startFind` / `findNext` / `findPrevious` / `useSelectionForFind` / `hideFind` / `performTextFindAction`，走 NSTextFinder 原生内联查找栏；隐藏时若焦点在查找栏就还给文档。② `Sources/TabManager.swift`：`isFindVisible` 与 `canUseSelectionForFind` 各加文本预览项；`startSearch` / `searchSelection` / `findNext` / `findPrevious` / `hideFind` 按 MarkdownPanel 的写法补 `focusedTextFilePreviewPanel` 分支，非 text 预览模式返回 false 继续穿透。
+- **怎么验证**：`cmuxTests/PaneFocusFindResponderTests.swift` 新增两个上游 suite——`FilePreviewTextFindRoutingTests` 覆盖文本模式 Cmd+F 被处理、查找栏显示、`isFindVisible` 跟随真实可见性、隐藏后焦点回文档、Cmd+E 选中内容可用、非文本（Quick Look / 二进制）预览继续穿透；`FilePreviewTextFindBarTests` 覆盖查找栏显示与搜索框焦点、下一个 / 上一个、用选中内容作查找串。`swiftc -parse` 过改动文件（与 PR `checks` 同口径），单元测试与完整编译由 CI 的 `unit-tests` / `build-macos` 验证。
+- **边界**：只影响 FilePreviewPanel 的 text 模式；PDF / 图片 / Quick Look 等非文本预览不响应查找、路由穿透不变；终端 / 浏览器 / Markdown 面板的查找行为不变。
+
 ## [0.65.2.2-r35] - 2026-12-08
 
 ### 移除（Phone 功能与 Devices 设备联动，Issue #160 / #101，2026-12-06）
